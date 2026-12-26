@@ -52,7 +52,7 @@ from the numbers it sampled:
 No dependencies beyond Python 3.10+:
 
 ```bash
-git clone https://github.com/<you>/terrarium && cd terrarium
+git clone https://github.com/sickdon/Terrarium && cd Terrarium
 python -m terrarium --demo trouble      # calm | busy | storm | trouble
 # open http://127.0.0.1:8080
 ```
