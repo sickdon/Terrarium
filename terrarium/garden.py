@@ -55,7 +55,7 @@ STATUSES = {
 }
 
 WEATHER_TEXT = {
-    "sunny": "Sunny: the CPU is almost idle",
+    "sunny": "Clear sky: the CPU is almost idle",
     "breezy": "Breezy: light work",
     "cloudy": "Cloudy: the CPU is busy",
     "rainy": "Rainy: the CPU is working hard",
@@ -201,7 +201,9 @@ def build(snapshot: dict, now: float | None = None, location: dict | None = None
 
 
 def summary(g: dict) -> str:
-    """One line, e.g. '20 plants · sunny · 1 wilting'."""
+    """One line, e.g. '20 plants · clear sky · 1 wilting'."""
     plants = [p for bed in g.get("beds") or [] for p in bed["plants"]]
     bad = sum(1 for p in plants if p["status"] in ("wilted", "sick"))
-    return f"{len(plants)} plants · {g.get('weather', 'unknown')}" + (f" · {bad} wilting" if bad else "")
+    wx = g.get("weather", "unknown")
+    wx = "clear sky" if wx == "sunny" else wx    # the summary is read at any hour, also at night
+    return f"{len(plants)} plants · {wx}" + (f" · {bad} wilting" if bad else "")

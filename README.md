@@ -23,7 +23,7 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 | 🥀 Grey petals and ⚠ | **Unhealthy** |
 | 🍂 Brown, bent, ✖ | **Stopped unexpectedly** (exited with an error) |
 | 💤 Pale bud and *z* | Stopped on purpose, or a one-off job that finished well |
-| ☀️ → ☁️ → 🌧 → ⛈ | **CPU**: sunny, breezy, cloudy, rainy; storm when the load is above 1.5× the cores |
+| ☀️ → ☁️ → 🌧 → ⛈ | **CPU**: sunny (a clear sky after sunset), breezy, cloudy, rainy; storm when the load is above 1.5× the cores |
 | 🌬 Wind | **Network** traffic |
 | 🌫 Mist | **Memory** above 75% |
 | 💧 Pond | **Disk** usage (overflows above 80%) |
