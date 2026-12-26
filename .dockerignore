@@ -1,0 +1,6 @@
+.git
+.github
+docs
+tests
+terrarium-data
+**/__pycache__

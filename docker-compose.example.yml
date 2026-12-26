@@ -1,0 +1,37 @@
+# Terrarium for one Docker host: the host from /proc, containers from a read-only Docker socket proxy.
+# Copy to docker-compose.yml, adjust, then:  docker compose up -d   and open http://127.0.0.1:8080
+services:
+  terrarium:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"           # keep it local; publish it through your reverse proxy with authentication
+    environment:
+      TERRARIUM_PROC: /host/proc
+      TERRARIUM_DISK_PATH: /data          # the volume lives on the host's Docker disk: its size is that disk
+      DOCKER_URL: http://docker-proxy:2375
+      TERRARIUM_TZ: Europe/Rome          # the diary closes its days at local midnight
+      TERRARIUM_LAT: "41.9"              # sun and moon positions (optional)
+      TERRARIUM_LON: "12.5"
+      # TERRARIUM_SITES: https://example.org,https://shop.example.org
+      # TERRARIUM_PARKED: staging-web-1   # containers you stopped on purpose
+    volumes:
+      - /proc:/host/proc:ro               # CPU, memory, load and uptime of the host (never mount / itself:
+      - terrarium-data:/data              # it would expose the Docker socket under /run)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [docker-proxy]
+
+  # Only GET on /containers: Terrarium never needs to write to Docker.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      POST: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  terrarium-data:
