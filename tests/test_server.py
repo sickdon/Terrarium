@@ -6,25 +6,35 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from terrarium.greenhouse import Greenhouse, LocalGarden
 from terrarium.server import Collector, serve
 from terrarium.sources import from_env
 from terrarium.store import Store
 
 
+def start(house, token=""):
+    httpd = serve(house, "127.0.0.1", 0, token)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, f"http://127.0.0.1:{httpd.server_address[1]}"
+
+
+def local(name, scenario, store=None):
+    col = Collector(from_env({"TERRARIUM_DEMO": scenario}), store, ZoneInfo("UTC"), {"lat": 41.9, "lon": 12.5}, name=name)
+    col.tick()
+    return LocalGarden(name, name, col, store)
+
+
 @pytest.fixture()
 def server(tmp_path):
     store = Store(tmp_path / "t.db")
-    col = Collector(from_env({"TERRARIUM_DEMO": "trouble"}), store, ZoneInfo("UTC"), {"lat": 41.9, "lon": 12.5})
-    col.tick()
-    httpd = serve(col, store, "127.0.0.1", 0)
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{httpd.server_address[1]}", store
+    httpd, base = start(Greenhouse([local("web", "trouble", store)]))
+    yield base, store
     httpd.shutdown()
 
 
-def get(url, method="GET"):
+def get(url, method="GET", headers=None):
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, method=method)) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, method=method, headers=headers or {})) as r:
             return r.status, dict(r.headers), r.read()
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers), e.read()
@@ -35,14 +45,47 @@ def test_api_and_static(server):
     status, headers, body = get(base + "/api/garden")
     g = json.loads(body)
     assert status == 200 and headers["Content-Type"] == "application/json"
-    assert g["available"] and g["location"] == {"lat": 41.9, "lon": 12.5}
+    assert g["available"] and g["location"] == {"lat": 41.9, "lon": 12.5} and g["name"] == "web"
+    assert g["sources"]["containers"] == "demo"
     assert "script-src 'self'" in headers["Content-Security-Policy"] and headers["X-Content-Type-Options"] == "nosniff"
     assert len(store.samples(0, 4_000_000_000)) == 1                    # the first tick stored a sample
-    for path, ctype in (("/", "text/html"), ("/terrarium.js", "javascript"), ("/terrarium.css", "text/css"), ("/favicon.svg", "svg")):
+    for path, ctype in (("/", "text/html"), ("/terrarium.js", "javascript"), ("/greenhouse.js", "javascript"),
+                        ("/terrarium.css", "text/css"), ("/favicon.svg", "svg"), ("/g/web", "text/html")):
         s, h, _ = get(base + path)
         assert s == 200 and ctype in h["Content-Type"], path
     assert get(base + "/api/diary")[2] == b"[]"
     assert get(base + "/healthz")[0] == 200
+    assert b"data-terrarium-greenhouse" not in get(base + "/")[2]          # one garden: the page is the garden itself
+    assert get(base + "/g/nope")[0] == 404 and get(base + "/api/garden?g=nope")[0] == 404
+    assert get(base + "/api/garden?g=..%2Fx")[0] == 404
+
+
+def test_greenhouse_routes(tmp_path):
+    httpd, base = start(Greenhouse([local("web", "calm"), local("shop", "trouble")]))
+    try:
+        assert b"data-terrarium-greenhouse" in get(base + "/")[2]
+        o = json.loads(get(base + "/api/greenhouse")[2])
+        assert [g["id"] for g in o["gardens"]] == ["web", "shop"] and all(g["reachable"] for g in o["gardens"])
+        assert o["gardens"][1]["garden"]["name"] == "shop"
+        assert json.loads(get(base + "/api/garden?g=shop")[2])["name"] == "shop"
+        assert json.loads(get(base + "/api/garden")[2])["name"] == "web"                    # default: the first one
+        page = get(base + "/g/shop")[2].decode()
+        assert 'data-state-url="/api/garden?g=shop"' in page and 'data-diary-url="/api/diary?g=shop"' in page
+        assert "data-terrarium-back hidden" not in page
+    finally:
+        httpd.shutdown()
+
+
+def test_token(tmp_path):
+    httpd, base = start(Greenhouse([local("web", "calm")]), token="s3cret")
+    try:
+        s, h, body = get(base + "/api/garden")
+        assert s == 401 and json.loads(body)["error"] == "token" and h["Content-Type"] == "application/json"
+        assert get(base + "/api/garden", headers={"Authorization": "Bearer nope"})[0] == 401
+        assert get(base + "/api/garden", headers={"Authorization": "Bearer s3cret"})[0] == 200
+        assert get(base + "/")[0] == 200 and get(base + "/healthz")[0] == 200          # pages stay public, data does not
+    finally:
+        httpd.shutdown()
 
 
 def test_read_only_and_no_traversal(server):
@@ -54,7 +97,9 @@ def test_read_only_and_no_traversal(server):
 
 def test_page_has_no_inline_code():
     from terrarium.server import WEB
-    html = (WEB / "index.html").read_text()
-    assert "<script>" not in html and "style=" not in html and "<style" not in html
-    js = (WEB / "terrarium.js").read_text()
-    assert "innerHTML" not in js and "eval(" not in js and "new Function" not in js
+    for page in ("index.html", "greenhouse.html"):
+        html = (WEB / page).read_text()
+        assert "<script>" not in html and "style=" not in html and "<style" not in html
+    for script in ("terrarium.js", "greenhouse.js"):
+        js = (WEB / script).read_text()
+        assert "innerHTML" not in js and "eval(" not in js and "new Function" not in js

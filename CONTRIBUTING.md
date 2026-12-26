@@ -22,7 +22,8 @@ pip install pytest && python -m pytest -q
 node --check terrarium/web/terrarium.js
 ```
 
-The demo scenarios (`calm`, `busy`, `storm`, `trouble`) draw every element without a real server.
+The demo scenarios (`calm`, `busy`, `storm`, `trouble`, `proxmox`, and `greenhouse` for all of them
+at once) draw every element without a real server.
 
 ## Project layout
 
@@ -32,8 +33,9 @@ The demo scenarios (`calm`, `busy`, `storm`, `trouble`) draw every element witho
 | `terrarium/diary.py` | Writes the nightly page from a day of samples |
 | `terrarium/store.py` | SQLite for samples and diary pages |
 | `terrarium/server.py` | The HTTP server (standard library only) and the collector loop |
-| `terrarium/sources/` | Where the numbers come from: `local`, `docker`, `prometheus`, `probes`, `demo` |
-| `terrarium/web/` | The front end: `terrarium.js` draws the canvas, `terrarium.css` styles it |
+| `terrarium/greenhouse.py` | Several gardens: local, remote Terrariums, Proxmox nodes |
+| `terrarium/sources/` | Where the numbers come from: `local`, `docker`, `proxmox`, `prometheus`, `probes`, `demo` |
+| `terrarium/web/` | The front end: `terrarium.js` draws a garden, `greenhouse.js` the greenhouse, `terrarium.css` styles both |
 
 ## Principles
 

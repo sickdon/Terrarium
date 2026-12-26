@@ -1,6 +1,7 @@
 """A made-up server, so anyone can see the garden without connecting anything.
 
-``scenario`` picks the mood: "calm" (default), "busy", "storm" or "trouble" (a few things broken).
+``scenario`` picks the mood: "calm" (default), "busy", "storm" or "trouble" (a few things broken),
+or "proxmox": a home-lab node with VMs and LXC containers.
 CPU follows the time of day, so the garden changes while you watch it.
 """
 from __future__ import annotations
@@ -18,17 +19,26 @@ PROJECTS = {
 AGES = {"shop-worker-1": 2.5, "mail-relay-1": 11, "blog-web-1": 19, "monitoring-grafana-1": 6}
 NO_HEALTHCHECK = {"shop-worker-1", "monitoring-node-exporter-1", "mail-relay-1"}
 SITES = ["https://shop.example.org", "https://blog.example.org", "https://status.example.org"]
+SCENARIOS = ("calm", "busy", "storm", "trouble", "proxmox")
+# name, kind, pool, days old, state (running | wilted = stopped but starts at boot | parked)
+GUESTS = [("router", "qemu", "network", 210, "running"), ("pihole", "lxc", "network", 120, "running"),
+          ("home-assistant", "qemu", "home", 95, "running"), ("jellyfin", "lxc", "media", 33, "running"),
+          ("immich", "lxc", "media", 12, "running"), ("nextcloud", "lxc", "", 64, "running"),
+          ("docker-host", "qemu", "", 150, "running"), ("backup", "lxc", "", 80, "wilted"),
+          ("win11-lab", "qemu", "", 20, "parked")]
 
 
 class Demo:
     name = "demo"
 
     def __init__(self, scenario: str = "calm"):
-        self.scenario = scenario if scenario in ("calm", "busy", "storm", "trouble") else "calm"
+        self.scenario = scenario if scenario in SCENARIOS else "calm"
         self.started = time.time()
 
     def snapshot(self, now: float | None = None) -> dict:
         now = time.time() if now is None else now
+        if self.scenario == "proxmox":
+            return self._proxmox(now)
         hour = (now % 86400) / 3600
         wave = (math.sin((hour - 9) / 24 * 2 * math.pi) + 1) / 2          # busier in the afternoon
         jitter = (math.sin(now / 37) + math.sin(now / 11)) / 2
@@ -75,4 +85,25 @@ class Demo:
                         "security": {"calm": 0, "busy": 1, "storm": 2, "trouble": 3}[self.scenario],
                         "reboot_required": self.scenario != "calm", "reboot_since": now - 9 * 86400,
                         "reboot_reason": "kernel 6.8.0-58-generic is installed, 6.8.0-51-generic is running"},
+        }
+
+    def _proxmox(self, now: float) -> dict:
+        jitter = (math.sin(now / 37) + math.sin(now / 11)) / 2
+        guests = []
+        for i, (name, kind, pool, days, state) in enumerate(GUESTS):
+            running = state == "running"
+            label = "VM" if kind == "qemu" else "LXC"
+            guests.append({"name": name, "project": pool or ("vms" if kind == "qemu" else "lxc"), "running": running,
+                           "health": None, "oneshot_ok": False, "parked": state == "parked", "age_s": days * 86400,
+                           "restarts": 0, "image": f"{label} {100 + i}",
+                           "status": "running" if running else ("stopped · start at boot is on" if state == "wilted" else "stopped")})
+        cpu = max(1.0, 11 + 4 * jitter)
+        return {
+            "host": {"cpu": cpu, "ram": 68 + jitter, "ram_used": 64e9 * .68, "ram_total": 64e9, "swap": None,
+                     "disk": 57, "disk_free": 1e12 * .43, "disk_total": 1e12, "load1": 1.4 + jitter, "load5": 1.3,
+                     "load15": 1.2, "cores": 16, "net_bps": 2.4e6 * (1 + .3 * jitter), "uptime_s": 23 * 86400},
+            "containers": guests,
+            "sites": None,
+            "updates": {"pending": 14, "security": 0, "reboot_required": True, "reboot_since": None,
+                        "reboot_reason": "kernel 6.8.12-5-pve is installed, 6.8.12-4-pve is running"},
         }

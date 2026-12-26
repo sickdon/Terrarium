@@ -179,8 +179,13 @@ def _host(h: dict | None) -> dict | None:
     return out
 
 
-def build(snapshot: dict, now: float | None = None, location: dict | None = None) -> dict:
-    """The garden JSON for the browser. Missing parts become None and are simply not drawn."""
+def build(snapshot: dict, now: float | None = None, location: dict | None = None,
+          name: str | None = None, sources: dict | None = None) -> dict:
+    """The garden JSON for the browser. Missing parts become None and are simply not drawn.
+
+    ``name`` is the server's name (shown as the title), ``sources`` says where each part came from,
+    e.g. {"host": "local", "containers": "docker"}: the page calls Proxmox plants "guests".
+    """
     now = time.time() if now is None else now
     host = _host(snapshot.get("host"))
     b, snails = beds(snapshot.get("containers"))
@@ -188,6 +193,8 @@ def build(snapshot: dict, now: float | None = None, location: dict | None = None
     g = {
         "version": 2,
         "generated_at": int(now),
+        "name": name,
+        "sources": sources or {},
         "host": host,
         "weather": w,
         "weather_text": WEATHER_TEXT[w],

@@ -18,6 +18,21 @@ services:
       TERRARIUM_LON: "12.5"
       # TERRARIUM_SITES: https://example.org,https://shop.example.org
       # TERRARIUM_PARKED: staging-web-1   # containers you stopped on purpose
+      # TERRARIUM_NAME: web-1             # default: the Docker host's name
+
+      # --- Greenhouse: show your other servers here too (each one runs this same file)
+      # TERRARIUM_GARDENS: nas=http://192.168.1.20:8080,web-2=https://web-2.example.com/terrarium
+      # TERRARIUM_GARDENS_TOKEN: change-me          # the TERRARIUM_TOKEN of those servers
+
+      # --- Proxmox VE: every VM and LXC container becomes a plant (see the README for the token)
+      # PROXMOX_URL: https://192.168.1.10:8006
+      # PROXMOX_TOKEN: terrarium@pve!garden=00000000-0000-0000-0000-000000000000
+      # PROXMOX_FINGERPRINT: AB:CD:…        # Node → System → Certificates, for a self-signed certificate
+      # TERRARIUM_LOCAL: "off"              # if this machine itself should not be a garden
+
+      # --- When a greenhouse reads this server over the network: require a token,
+      # and publish the port as "8080:8080" (on a LAN or a VPN such as Tailscale or WireGuard)
+      # TERRARIUM_TOKEN: change-me
     volumes:
       - /proc:/host/proc:ro               # CPU, memory, load and uptime of the host (never mount / or /run:
       - terrarium-data:/data              # the Docker socket lives under /run)
@@ -30,12 +45,13 @@ services:
     security_opt: ["no-new-privileges:true"]
     depends_on: [docker-proxy]
 
-  # Only GET on /containers: Terrarium never needs to write to Docker.
+  # Only GET on /containers and /info: Terrarium never needs to write to Docker.
   docker-proxy:
     image: tecnativa/docker-socket-proxy:0.3
     restart: unless-stopped
     environment:
       CONTAINERS: 1
+      INFO: 1          # GET /info, only for the host's name
       POST: 0
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro

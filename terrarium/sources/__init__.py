@@ -52,8 +52,12 @@ class Composite:
 
 
 class _DemoParts:
+    @property
+    def name(self) -> str:
+        return "proxmox" if self.demo.scenario == "proxmox" else "demo"
+
     def __init__(self, demo: Demo):
-        self.demo, self.name = demo, "demo"
+        self.demo = demo
         self._snap, self._at = None, 0.0
 
     def _get(self, part):

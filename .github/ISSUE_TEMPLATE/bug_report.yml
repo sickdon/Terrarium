@@ -34,6 +34,8 @@ body:
       options:
         - label: Local (/proc and disk)
         - label: Docker API (DOCKER_URL)
+        - label: Proxmox VE (PROXMOX_URL)
+        - label: Greenhouse with other servers (TERRARIUM_GARDENS)
         - label: Prometheus or compatible (PROMETHEUS_URL)
         - label: Website checks (TERRARIUM_SITES)
         - label: Demo mode

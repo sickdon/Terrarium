@@ -85,6 +85,13 @@ class Docker:
         finally:
             conn.close()
 
+    def host_name(self) -> str | None:
+        """The Docker host's name (GET /info: the socket proxy needs INFO=1). None if not allowed."""
+        try:
+            return (self._get("/info") or {}).get("Name") or None
+        except (OSError, ValueError, http.client.HTTPException):
+            return None
+
     def containers(self) -> list[dict] | None:
         try:
             lst = self._get("/containers/json?all=1")

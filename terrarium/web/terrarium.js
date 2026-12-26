@@ -3,10 +3,14 @@
 // Optional: <ol data-terrarium-diary data-diary-url="/api/diary"></ol>
 // No dependencies, no inline scripts or styles: works under a strict Content-Security-Policy.
 // The state URL is polled every 60 s; on 401/403 polling stops and a notice asks to reload.
+// A server started with TERRARIUM_TOKEN is opened as  http://host:8080/#token=<token>  (the hash never
+// reaches the server logs); the token is then sent as  Authorization: Bearer.
 (() => {
   "use strict";
   const root = document.querySelector("[data-terrarium]");
   if (!root) return;
+  const TOKEN = (/(?:^#|[#&])token=([^&]+)/.exec(location.hash) || [])[1] || "";
+  const AUTH = TOKEN ? { Authorization: `Bearer ${decodeURIComponent(TOKEN)}` } : {};
 
   // ================================================================== constants
   const W = 480, H = 270;
@@ -927,8 +931,8 @@
         const p = h.ref.p;
         const rows = [["Garden bed", p.project], ["Age", p.age_days == null ? "unknown" : `${fmtDays(p.age_days)} · ${Math.round((p.growth || 0) * 100)}% grown`]];
         if (p.restarts) rows.push(["Restarts", String(p.restarts)]);
-        if (p.image) rows.push(["Image", p.image]);
-        if (p.status_text) rows.push(["Docker says", p.status_text]);
+        if (p.image) rows.push([isPve() ? "Guest" : "Image", p.image]);
+        if (p.status_text) rows.push([isPve() ? "Proxmox says" : "Docker says", p.status_text]);
         rows.push(["Drawn as", h.ref.kind]);
         return { title: p.name, mono: true, pill: [LABEL[p.status], TONE[p.status]], note: p.meaning, rows };
       }
@@ -936,7 +940,10 @@
         const b = h.ref.b, s = b.summary || {};
         const rows = Object.keys(LABEL).filter((k) => s[k]).map((k) => [LABEL[k], String(s[k])]);
         const bad = (s.sick || 0) + (s.wilted || 0);
-        return { title: b.project, sub: `Compose project · ${b.plants.length} container${b.plants.length === 1 ? "" : "s"}`, pill: bad ? [`${bad} need attention`, "warn"] : ["All fine", "ok"], rows };
+        const pve = isPve(), n = b.plants.length;
+        const sub = pve ? `${BED_NAMES[b.project] ? "Proxmox" : "Proxmox pool"} · ${n} guest${n === 1 ? "" : "s"}`
+          : `Compose project · ${n} container${n === 1 ? "" : "s"}`;
+        return { title: pve && BED_NAMES[b.project] ? BED_NAMES[b.project] : b.project, sub, pill: bad ? [`${bad} need attention`, "warn"] : ["All fine", "ok"], rows };
       }
       case "pond":
         if (!host) return { title: "Pond", note: "Disk usage is not available." };
@@ -1059,13 +1066,22 @@
     const plantsAll = (G.beds || []).flatMap((b) => b.plants);
     if (G.beds) {
       const bad = plantsAll.filter((p) => p.status === "sick" || p.status === "wilted").length;
-      hud.append(tile("Containers", `${plantsAll.length}`, bad ? `${bad} need attention` : `${plantsAll.filter((p) => p.status === "blooming").length} healthy`, null, bad ? "warn" : "ok", "plants"));
+      hud.append(tile(isPve() ? "Guests" : "Containers", `${plantsAll.length}`, bad ? `${bad} need attention` : `${plantsAll.filter((p) => p.status === "blooming").length} healthy`, null, bad ? "warn" : "ok", "plants"));
     }
     if (G.updates) {
       const u = G.updates;
       const sub = u.reboot_required ? `reboot needed${u.reboot_days != null ? ` · ${u.reboot_days_capped ? "30+" : u.reboot_days} d` : ""}` : `${u.security} security`;
       hud.append(tile("Updates", `${u.pending}`, sub, null, u.security || u.reboot_required ? "warn" : (u.pending ? "info" : "ok"), "weeds"));
     }
+  }
+
+  const isPve = () => !!(G && G.sources && G.sources.containers === "proxmox");
+  const BED_NAMES = { vms: "Virtual machines", lxc: "LXC containers" };
+  function renderTitle() {
+    const name = document.querySelector("[data-terrarium-name]");
+    if (name && G && G.name) { name.textContent = G.name; document.title = `${G.name} · Terrarium`; }
+    const back = document.querySelector("[data-terrarium-back]");
+    if (back && TOKEN) back.href = `/#token=${TOKEN}`;
   }
 
   function renderCaption() {
@@ -1078,19 +1094,27 @@
   async function load() {
     if (stopped || document.hidden) return;
     try {
-      const r = await fetch(root.dataset.stateUrl, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } });
+      const r = await fetch(root.dataset.stateUrl, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json", ...AUTH } });
       const json = (r.headers.get("content-type") || "").includes("application/json");
       if (r.status === 401 || r.status === 403 || !json) {
         stopped = true;
-        alertBox.textContent = "Session expired: reload the page to wake the garden up.";
+        const body = json ? await r.json().catch(() => ({})) : {};
+        alertBox.textContent = body.error === "token"
+          ? (TOKEN ? "The token in the address is not the right one." : "This Terrarium is protected: open it with #token=… at the end of the address.")
+          : "Session expired: reload the page to wake the garden up.";
         alertBox.hidden = false;
         return;
       }
       if (!r.ok) throw new Error(String(r.status));
       G = await r.json();
       if (G.location && typeof G.location.lat === "number") { LAT = G.location.lat; LON = G.location.lon; }
-      layout(); renderHud(); renderCaption();
-      alertBox.hidden = true;
+      layout(); renderHud(); renderCaption(); renderTitle();
+      alertBox.hidden = G.reachable !== false;
+      if (G.reachable === false) {
+        const since = G.unreachable_since ? ` since ${fmtTime(new Date(G.unreachable_since * 1000))}` : "";
+        alertBox.textContent = `This server has not answered${since}${G.error ? ` (${G.error})` : ""}. ` +
+          (G.available ? "What you see is the last known state." : "There is nothing to show yet.");
+      }
       if (reduced) frame(performance.now());
     } catch {
       alertBox.textContent = "Refresh failed: retrying in a minute.";
@@ -1102,7 +1126,7 @@
     const box = document.querySelector("[data-terrarium-diary]");
     if (!box || !box.dataset.diaryUrl) return;
     try {
-      const r = await fetch(box.dataset.diaryUrl, { credentials: "same-origin", cache: "no-store" });
+      const r = await fetch(box.dataset.diaryUrl, { credentials: "same-origin", cache: "no-store", headers: AUTH });
       if (!r.ok) return;
       const pages = await r.json();
       box.replaceChildren();

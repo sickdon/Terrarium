@@ -1,2 +1,2 @@
 """Terrarium: your server, drawn as a living garden."""
-__version__ = "1.1.0"
+__version__ = "1.2.0"

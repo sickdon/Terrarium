@@ -21,6 +21,8 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-terrarium-sees">What it sees</a> ·
   <a href="#how-to-read-the-garden">How to read it</a> ·
+  <a href="#several-servers-the-greenhouse">Greenhouse</a> ·
+  <a href="#proxmox-ve">Proxmox</a> ·
   <a href="#data-sources">Data sources</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -50,7 +52,11 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 - 📓 **A diary**: every night the server writes a short page about its day.
 - 🔍 **Exact on hover**: every element has a card with the real numbers, and the indicators above the
   picture show percentages and thresholds.
-- 🔌 **Reads what you already have**: `/proc`, the Docker API, or any Prometheus-compatible API.
+- 🏡 **A greenhouse for all your servers**: one page with a small garden per server, the ones that
+  need you first, and a fogged-up glass for a server that stops answering.
+- 🖥 **Proxmox VE**: every VM and LXC container becomes a plant, every node a garden.
+- 🔌 **Reads what you already have**: `/proc`, the Docker API, the Proxmox API, or any
+  Prometheus-compatible API.
 - 🔒 **Read-only and tiny**: Python standard library and plain JavaScript, no build step, no
   dependencies, a strict Content-Security-Policy. Runs on amd64 and arm64 (Raspberry Pi included).
 
@@ -59,8 +65,8 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 ### Try the demo
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 -e TERRARIUM_DEMO=trouble ghcr.io/sickdon/terrarium:1
-# open http://127.0.0.1:8080        demo scenarios: calm | busy | storm | trouble
+docker run --rm -p 127.0.0.1:8080:8080 -e TERRARIUM_DEMO=greenhouse ghcr.io/sickdon/terrarium:1
+# open http://127.0.0.1:8080   demos: greenhouse | calm | busy | storm | trouble | proxmox
 ```
 
 ### Watch a Docker host
@@ -80,7 +86,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.1.0/terrarium_garden-1.1.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.2.0/terrarium_garden-1.2.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -155,6 +161,73 @@ from the numbers it sampled:
 > sign. The new kernel is still waiting in its pot. Christmas Eve: I wrapped my logs in tinsel. See you
 > tomorrow.
 
+## Several servers: the greenhouse
+
+![The greenhouse: six servers, the ones that need you first](docs/screenshots/greenhouse.png)
+
+Run Terrarium on every server as usual, then tell **one** of them about the others:
+
+```yaml
+TERRARIUM_GARDENS: nas=http://192.168.1.20:8080, web-2=https://web-2.example.com/terrarium
+```
+
+Its page becomes a greenhouse: a small live garden per server, sorted by how much they need you
+(stopped containers, sites down, a full disk, a CPU storm, security updates, a pending reboot), each
+with the reason in words. Click one to open its whole garden and its diary. A server that stops
+answering stays in the greenhouse behind fogged-up glass, with how long it has been silent: that is
+often the most important thing on the page.
+
+- The greenhouse **reads** the others' `/api/garden` every minute. Nothing is pushed, nothing is
+  written, and each server keeps working on its own.
+- The other servers must be reachable from the greenhouse: publish their port as `8080:8080` on a LAN
+  or a VPN (Tailscale, WireGuard), or behind your reverse proxy with HTTPS.
+- Protect them with a token: `TERRARIUM_TOKEN=…` on each server, the same value as
+  `TERRARIUM_GARDENS_TOKEN=…` on the greenhouse. A browser opens a protected server as
+  `http://server:8080/#token=…` (the part after `#` never reaches the server logs).
+- `TERRARIUM_LOCAL=off` leaves the greenhouse's own machine out, for example on a small Raspberry Pi
+  that only shows the others.
+
+## Proxmox VE
+
+![A Proxmox node: VMs and LXC containers in their pools](docs/screenshots/proxmox.png)
+
+Every **VM and LXC container** becomes a plant, in the planter of its **pool** (otherwise "vms" and
+"lxc"), and every **node** of the cluster becomes a garden of the greenhouse: its CPU is the weather,
+its root disk the pond, its pending packages the weeds, and a newer Proxmox kernel than the running
+one puts up the reboot sign.
+
+| Guest | Plant |
+|---|---|
+| Running | Green bud (Proxmox has no healthcheck for guests) |
+| HA state `error`, `fence` or `recovery` | Unhealthy |
+| Stopped, with *Start at boot* on | **Wilted**: it should be running |
+| Stopped otherwise, or paused | Dormant: stopped on purpose |
+| Template | Not drawn |
+
+Terrarium only needs a **read-only** API token. On a Proxmox node:
+
+```bash
+pveum user add terrarium@pve
+pveum acl modify / --users terrarium@pve --roles PVEAuditor
+pveum user token add terrarium@pve garden --privsep 0      # prints the secret once
+```
+
+Then, wherever Terrarium runs (an LXC container on the node itself is fine):
+
+```yaml
+PROXMOX_URL: https://192.168.1.10:8006
+PROXMOX_TOKEN: terrarium@pve!garden=<the secret>
+PROXMOX_FINGERPRINT: AB:CD:…      # Node → System → Certificates → Fingerprint
+```
+
+Most Proxmox hosts have a self-signed certificate: with `PROXMOX_FINGERPRINT`, Terrarium checks that
+exact certificate and **sends the token only to it**. If your node has a certificate from a public CA
+(ACME), leave the fingerprint out and it is checked normally. `PROXMOX_VERIFY_TLS=false` skips the
+check entirely; avoid it.
+
+A typical home lab: Terrarium in a small LXC container with `PROXMOX_URL` for the nodes and
+`TERRARIUM_GARDENS` for the Docker VM and the NAS, which run their own Terrarium.
+
 ## Data sources
 
 Every part is optional: whatever is missing is simply not drawn. Sources can be combined, for
@@ -199,6 +272,15 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `TERRARIUM_UPDATES_FILE` | `/var/lib/update-notifier/updates-available` | Ubuntu's update summary, used when `apt-check` is not available |
 | `TERRARIUM_BOOT_DIR` | `/boot` | Installed kernels: a newer one than the running kernel puts up the reboot sign |
 | `TERRARIUM_LOG` | `INFO` | Log level |
+| `TERRARIUM_NAME` | the Docker host's name, or the hostname | This garden's name, shown as its title |
+| `TERRARIUM_GARDENS` | — | Other Terrariums to show in the greenhouse: `name=http(s)://host:port, …` |
+| `TERRARIUM_GARDENS_TOKEN` | — | Token sent to those servers |
+| `TERRARIUM_TOKEN` | — | Require this token on `/api/*` (`Authorization: Bearer`, or `#token=` in the browser) |
+| `TERRARIUM_LOCAL` | `on` | `off` leaves this machine out of the greenhouse |
+| `PROXMOX_URL`, `PROXMOX_TOKEN` | — | Proxmox VE API and a read-only (PVEAuditor) API token |
+| `PROXMOX_FINGERPRINT` | — | SHA-256 fingerprint of a self-signed Proxmox certificate |
+| `PROXMOX_NODES` | all | Comma-separated nodes to show |
+| `PROXMOX_VERIFY_TLS` | `true` | `false` skips the certificate check (not recommended) |
 
 `terrarium --help` lists the command-line flags.
 
@@ -219,7 +301,8 @@ the snapshot format, so you can feed it from anything.
 
 ## Security
 
-Read-only by design, no authentication of its own, binds to `127.0.0.1`. It shows container names,
+Read-only by design, binds to `127.0.0.1`, and has no login of its own: `TERRARIUM_TOKEN` protects
+the data API when servers talk to each other, not a page for people. It shows container names,
 images and site URLs: if you publish it, put it behind a reverse proxy with authentication. Never give
 it a writable Docker socket. See [SECURITY.md](SECURITY.md).
 

@@ -1,12 +1,12 @@
 /*! Terrarium — MIT License. Every class is prefixed with tr- so it can live inside any page. */
-[data-terrarium] {
+[data-terrarium], [data-terrarium-greenhouse] {
   --tr-bg: #ffffff; --tr-fg: #1b1b1b; --tr-muted: #5f6368; --tr-line: #dcdcd6;
   --tr-ok: #1d7a3a; --tr-info: #1f5fbf; --tr-warn: #9a6400; --tr-bad: #b3261e;
   --tr-ok-bg: #e7f4ea; --tr-info-bg: #e8f0fc; --tr-warn-bg: #fff4dc; --tr-bad-bg: #fdecea; --tr-muted-bg: #f0f0ec;
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tr-fg);
 }
 @media (prefers-color-scheme: dark) {
-  [data-terrarium] {
+  [data-terrarium], [data-terrarium-greenhouse] {
     --tr-bg: #1d1d1d; --tr-fg: #ececec; --tr-muted: #a8a8a8; --tr-line: #3a3a3a;
     --tr-ok: #6fcf8a; --tr-info: #8fb0ff; --tr-warn: #f2c061; --tr-bad: #ff8a80;
     --tr-ok-bg: #16301f; --tr-info-bg: #18243d; --tr-warn-bg: #3a2e12; --tr-bad-bg: #3d1a18; --tr-muted-bg: #262626;
@@ -83,3 +83,32 @@
 .tr-legend dt { font-weight: 600; }
 .tr-legend dd { margin: 0; }
 .tr-main h2 { font-size: 1.2rem; margin: 24px 0 4px; }
+
+/* ------------------------------------------------------------ greenhouse (greenhouse.html) */
+.tr-main-wide { max-width: 1400px; }
+.tr-back { display: inline-block; margin: 0 0 4px; font-size: .9rem; color: inherit; opacity: .75; text-decoration: none; }
+.tr-back:hover { opacity: 1; text-decoration: underline; }
+.tr-gh-summary { margin: 0 0 12px; font-weight: 600; }
+.tr-gh-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.tr-gh-card { display: flex; flex-direction: column; background: var(--tr-bg); color: var(--tr-fg); text-decoration: none;
+  border: 1px solid var(--tr-line); border-top: 4px solid var(--tr-ok); border-radius: 10px; overflow: hidden;
+  transition: transform .12s ease, box-shadow .12s ease; }
+.tr-gh-card:hover, .tr-gh-card:focus-visible { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); outline: none; }
+.tr-gh-card.tr-gh-warn { border-top-color: var(--tr-warn); }
+.tr-gh-card.tr-gh-bad { border-top-color: var(--tr-bad); }
+.tr-gh-card.tr-gh-muted { border-top-color: var(--tr-muted); }
+.tr-gh-thumb { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; background: #4f9a3f; }
+.tr-gh-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.tr-gh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tr-gh-name { font-weight: 700; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-gh-why { margin: 0; font-size: .88rem; color: var(--tr-muted); }
+.tr-gh-bad .tr-gh-why { color: var(--tr-bad); }
+.tr-gh-warn .tr-gh-why { color: var(--tr-warn); }
+.tr-gh-stats { display: flex; flex-wrap: wrap; gap: 4px; }
+.tr-gh-stat { display: inline-flex; gap: 4px; align-items: baseline; padding: 1px 7px; border-radius: 6px;
+  background: var(--tr-muted-bg); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.tr-gh-stat-k { color: var(--tr-muted); }
+.tr-gh-stat-v { font-weight: 600; }
+.tr-gh-stat.tr-warn { background: var(--tr-warn-bg); } .tr-gh-stat.tr-warn .tr-gh-stat-v { color: var(--tr-warn); }
+.tr-gh-stat.tr-bad { background: var(--tr-bad-bg); } .tr-gh-stat.tr-bad .tr-gh-stat-v { color: var(--tr-bad); }
+.tr-gh-kind { margin: 0; font-size: .75rem; color: var(--tr-muted); }

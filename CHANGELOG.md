@@ -7,6 +7,28 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-26
+
+### Added
+
+- **The greenhouse**: several servers on one page. `TERRARIUM_GARDENS=name=url, …` lists other
+  Terrariums; each becomes a small live garden, sorted by how much it needs you, with the reasons in
+  words. Click one for its whole garden and its diary. A server that stops answering stays behind
+  fogged-up glass, with how long it has been silent.
+- **Proxmox VE**: `PROXMOX_URL` and a read-only (PVEAuditor) API token turn every VM and LXC
+  container into a plant, in the planter of its pool, and every node into a garden. A stopped guest
+  with *Start at boot* wilts; one stopped on purpose sleeps; HA errors make it sick. Pending packages
+  are weeds and a newer Proxmox kernel puts up the reboot sign. `PROXMOX_FINGERPRINT` pins a
+  self-signed certificate so the token is only ever sent to that server.
+- `TERRARIUM_TOKEN` protects the data API (`Authorization: Bearer`, or `#token=` in the browser).
+- `TERRARIUM_NAME`, with the Docker host's name as the default (the socket proxy now allows `GET /info`).
+- `TERRARIUM_LOCAL=off`, for a greenhouse that only shows other servers.
+- Demos: `proxmox`, and `greenhouse` with six servers, one of them not answering.
+
+### Changed
+
+- The garden JSON has two new fields, `name` and `sources`; nothing was removed.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
@@ -50,6 +72,7 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/sickdon/Terrarium/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/sickdon/Terrarium/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/sickdon/Terrarium/releases/tag/v1.0.0

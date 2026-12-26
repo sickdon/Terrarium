@@ -4,12 +4,20 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import socket
 import sys
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from . import __version__, sources
+from .greenhouse import Greenhouse, LocalGarden, ProxmoxCluster, RemoteGarden, parse_gardens, slug
 from .server import Collector, serve
+from .sources.docker import Docker
+from .sources.proxmox import ProxmoxAPI
 from .store import Store
+
+DEMOS = ["calm", "busy", "storm", "trouble", "proxmox", "greenhouse"]
+OFF = ("0", "off", "false", "no")
 
 
 def _location(env) -> dict | None:
@@ -19,39 +27,97 @@ def _location(env) -> dict | None:
         return None
 
 
+def _local_name(env, src) -> str:
+    if env.get("TERRARIUM_NAME"):
+        return env["TERRARIUM_NAME"]
+    docker = src.providers.get("containers")
+    if isinstance(docker, Docker):
+        name = docker.host_name()          # inside a container, the host's name comes from Docker
+        if name:
+            return name
+    return socket.gethostname()
+
+
+def build_greenhouse(env, demo: str | None, data: str | None, tz, location) -> Greenhouse:
+    """Every garden this process shows, from the environment (see the README)."""
+    taken: set[str] = set()
+
+    def collector(src, name: str, db: str):
+        store = Store(os.path.join(data, db)) if data else None
+        return Collector(src, store, tz, location, name=name), store
+
+    if demo == "greenhouse":
+        gardens = []
+        for name, scenario in (("web-1", "calm"), ("shop", "trouble"), ("pve", "proxmox"), ("build", "storm"), ("nas", "busy")):
+            c, s = collector(sources.from_env({"TERRARIUM_DEMO": scenario}), name, f"demo-{name}.db")
+            gardens.append(LocalGarden(slug(name, taken), name, c, s, kind="proxmox" if scenario == "proxmox" else "local"))
+        gardens.append(RemoteGarden(slug("backup", taken), "backup", "http://127.0.0.1:9", timeout=2))   # nobody answers
+        return Greenhouse(gardens)
+
+    gardens: list = []
+    clusters: list = []
+    cfg = dict(env)
+    if demo:
+        cfg["TERRARIUM_DEMO"] = demo
+    if demo or env.get("TERRARIUM_LOCAL", "on").lower() not in OFF:
+        src = sources.from_env(cfg)
+        name = env.get("TERRARIUM_NAME") or (demo and "demo") or _local_name(env, src)
+        c, s = collector(src, name, "terrarium.db")
+        gardens.append(LocalGarden(slug(name, taken), name, c, s, kind="proxmox" if demo == "proxmox" else "local"))
+    if demo:
+        return Greenhouse(gardens)
+
+    if env.get("TERRARIUM_GARDENS"):
+        token = env.get("TERRARIUM_GARDENS_TOKEN", "")
+        for name, url in parse_gardens(env["TERRARIUM_GARDENS"]):
+            gardens.append(RemoteGarden(slug(name, taken), name, url, token))
+
+    if env.get("PROXMOX_URL"):
+        api = ProxmoxAPI(env["PROXMOX_URL"], env.get("PROXMOX_TOKEN", ""), env.get("PROXMOX_FINGERPRINT", ""),
+                         verify=env.get("PROXMOX_VERIFY_TLS", "true").lower() not in OFF)
+        only = [n.strip() for n in env.get("PROXMOX_NODES", "").split(",") if n.strip()] or None
+        clusters.append(ProxmoxCluster(api, lambda src, node: collector(src, node, f"proxmox-{node}.db"), only, taken))
+
+    return Greenhouse(gardens, clusters)
+
+
 def main(argv: list[str] | None = None) -> int:
     env = os.environ
     p = argparse.ArgumentParser(prog="terrarium", description="Your server, drawn as a living garden.")
     p.add_argument("--host", default=env.get("TERRARIUM_HOST", "127.0.0.1"), help="address to bind (default 127.0.0.1)")
     p.add_argument("--port", type=int, default=int(env.get("TERRARIUM_PORT", "8080")))
-    p.add_argument("--data", default=env.get("TERRARIUM_DATA", "./terrarium-data"), help="folder for the SQLite file")
-    p.add_argument("--demo", choices=["calm", "busy", "storm", "trouble"], default=env.get("TERRARIUM_DEMO") or None,
-                   help="draw a made-up server instead of a real one")
+    p.add_argument("--data", default=env.get("TERRARIUM_DATA", "./terrarium-data"), help="folder for the SQLite files")
+    p.add_argument("--demo", choices=DEMOS, default=env.get("TERRARIUM_DEMO") or None,
+                   help="draw a made-up server (or a whole greenhouse) instead of a real one")
     p.add_argument("--no-diary", action="store_true", help="do not store samples or write the diary")
     p.add_argument("--version", action="version", version=f"terrarium {__version__}")
     a = p.parse_args(argv)
     logging.basicConfig(level=env.get("TERRARIUM_LOG", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    log = logging.getLogger("terrarium")
 
-    cfg = dict(env)
-    if a.demo:
-        cfg["TERRARIUM_DEMO"] = a.demo
-    src = sources.from_env(cfg)
-    tz = ZoneInfo(env["TERRARIUM_TZ"]) if env.get("TERRARIUM_TZ") else None
-    if tz is None:
-        from datetime import datetime
-        tz = datetime.now().astimezone().tzinfo
-    store = None if a.no_diary else Store(os.path.join(a.data, "terrarium.db"))
-    collector = Collector(src, store, tz, _location(env))
-    collector.tick()
-    collector.start()
-    httpd = serve(collector, store, a.host, a.port)
-    logging.getLogger("terrarium").info("serving on http://%s:%d (sources: %s)", a.host, a.port, src.describe())
+    tz = ZoneInfo(env["TERRARIUM_TZ"]) if env.get("TERRARIUM_TZ") else datetime.now().astimezone().tzinfo
+    try:
+        house = build_greenhouse(env, a.demo, None if a.no_diary else a.data, tz, _location(env))
+    except ValueError as e:
+        log.error("%s", e)
+        return 2
+    house.start()
+    if not house.gardens():
+        why = next((c.error for c in house.clusters if c.error), None)
+        log.error("nothing to draw: %s", f"Proxmox: {why}" if why else
+                  "TERRARIUM_LOCAL is off and no TERRARIUM_GARDENS or PROXMOX_URL is set")
+        house.stop()
+        return 2
+    token = env.get("TERRARIUM_TOKEN", "")
+    httpd = serve(house, a.host, a.port, token)
+    names = ", ".join(f"{g.name} ({g.kind})" for g in house.gardens())
+    log.info("serving on http://%s:%d — gardens: %s%s", a.host, a.port, names, " — API token required" if token else "")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        collector.stop()
+        house.stop()
         httpd.server_close()
     return 0
 

@@ -16,6 +16,11 @@ API (GET only) and the websites you list. It has no authentication of its own an
 publish it, put it behind a reverse proxy with authentication.
 
 Never give it a writable Docker socket: use a read-only proxy as in `docker-compose.example.yml`.
+For Proxmox use an API token with the **PVEAuditor** role only, and `PROXMOX_FINGERPRINT` for a
+self-signed certificate, so the token is never sent to another server.
+
+When a greenhouse reads other servers over a network, set `TERRARIUM_TOKEN` on them and keep the
+traffic on a LAN, a VPN or HTTPS: the token travels in clear over plain HTTP.
 The Docker image runs as an unprivileged user and works with a read-only root filesystem.
 
 ## Reporting a vulnerability
