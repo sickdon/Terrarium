@@ -26,6 +26,7 @@ from .sources import Composite
 from .sources.proxmox import ProxmoxAPI, ProxmoxError, ProxmoxNode
 
 log = logging.getLogger("terrarium.greenhouse")
+NODE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$")      # Proxmox node names are host names
 
 
 def slug(name: str, taken: set[str]) -> str:
@@ -52,6 +53,16 @@ def parse_gardens(spec: str) -> list[tuple[str, str]]:
             raise ValueError(f"TERRARIUM_GARDENS: {item!r} is not name=http(s)://host:port")
         out.append((name.strip() or (urlsplit(url).hostname or url), url))
     return out
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect to another server: urllib would send it our Authorization header."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def explain(e: Exception) -> str:
@@ -114,7 +125,7 @@ class RemoteGarden:
         req = urllib.request.Request(self.url + path, headers={
             "Accept": "application/json", "User-Agent": f"terrarium/{__version__}",
             **({"Authorization": f"Bearer {self.token}"} if self.token else {})})
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:     # noqa: S310 - http(s) only, checked
+        with _OPENER.open(req, timeout=self.timeout) as r:     # http(s) only (parse_gardens), no redirects
             return json.loads(r.read(4 * 1024 * 1024))
 
     def tick(self, now: float | None = None) -> None:
@@ -126,7 +137,8 @@ class RemoteGarden:
                 raise ValueError("this does not look like a Terrarium")
             self._garden, self.reachable, self.error, self.since = g, True, None, None
         except urllib.error.HTTPError as e:
-            self._fail(now, "the token was refused" if e.code in (401, 403) else f"HTTP {e.code}")
+            self._fail(now, "the token was refused" if e.code in (401, 403) else
+                       "it redirects elsewhere: use its final address" if 300 <= e.code < 400 else f"HTTP {e.code}")
         except (OSError, ValueError) as e:
             self._fail(now, explain(e))
 
@@ -185,7 +197,7 @@ class ProxmoxCluster:
 
     def refresh(self) -> None:
         try:
-            listed = {n["node"]: n.get("status", "unknown") for n in self.api.nodes() if n.get("node")}
+            listed = {n["node"]: n.get("status", "unknown") for n in self.api.nodes() if NODE_NAME.match(str(n.get("node", "")))}
             self.error, self.since = None, None
         except (ProxmoxError, OSError, ValueError) as e:
             if self.error is None:
@@ -197,7 +209,7 @@ class ProxmoxCluster:
         with self._lock:
             self.status = {n: listed.get(n, "unknown") for n in names}
             for n in names:
-                if n not in self.nodes:
+                if n not in self.nodes and NODE_NAME.match(n):
                     src = Composite({"host": None, "containers": None, "sites": None, "updates": None})
                     node = ProxmoxNode(self.api, n, multi_node=False)
                     src.providers.update(host=node, containers=node, updates=node)

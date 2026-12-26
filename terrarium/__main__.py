@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import socket
 import sys
 from datetime import datetime
@@ -76,7 +77,8 @@ def build_greenhouse(env, demo: str | None, data: str | None, tz, location) -> G
         api = ProxmoxAPI(env["PROXMOX_URL"], env.get("PROXMOX_TOKEN", ""), env.get("PROXMOX_FINGERPRINT", ""),
                          verify=env.get("PROXMOX_VERIFY_TLS", "true").lower() not in OFF)
         only = [n.strip() for n in env.get("PROXMOX_NODES", "").split(",") if n.strip()] or None
-        clusters.append(ProxmoxCluster(api, lambda src, node: collector(src, node, f"proxmox-{node}.db"), only, taken))
+        db = lambda node: "proxmox-" + re.sub(r"[^A-Za-z0-9.-]", "_", node).lstrip(".") + ".db"   # noqa: E731
+        clusters.append(ProxmoxCluster(api, lambda src, node: collector(src, node, db(node)), only, taken))
 
     return Greenhouse(gardens, clusters)
 
@@ -109,7 +111,8 @@ def main(argv: list[str] | None = None) -> int:
         house.stop()
         return 2
     token = env.get("TERRARIUM_TOKEN", "")
-    httpd = serve(house, a.host, a.port, token)
+    hosts = {h.strip().lower() for h in env.get("TERRARIUM_HOSTS", "").split(",") if h.strip()} or None
+    httpd = serve(house, a.host, a.port, token, hosts)
     names = ", ".join(f"{g.name} ({g.kind})" for g in house.gardens())
     log.info("serving on http://%s:%d — gardens: %s%s", a.host, a.port, names, " — API token required" if token else "")
     try:

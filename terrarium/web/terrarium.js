@@ -1132,7 +1132,7 @@
       box.replaceChildren();
       if (!pages.length) { box.append(el("li", "tr-diary-empty", "The first page will appear after the first night.")); return; }
       for (const p of pages) {
-        const li = el("li", `tr-page tr-w-${p.weather}`);
+        const li = el("li", `tr-page tr-w-${String(p.weather).replace(/[^a-z]/g, "")}`);   // pages can come from another server
         const h = el("h3");
         const time = el("time", "", p.title);
         time.setAttribute("datetime", p.day);

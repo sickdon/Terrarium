@@ -20,7 +20,13 @@ For Proxmox use an API token with the **PVEAuditor** role only, and `PROXMOX_FIN
 self-signed certificate, so the token is never sent to another server.
 
 When a greenhouse reads other servers over a network, set `TERRARIUM_TOKEN` on them and keep the
-traffic on a LAN, a VPN or HTTPS: the token travels in clear over plain HTTP.
+traffic on a LAN, a VPN or HTTPS: the token travels in clear over plain HTTP. The greenhouse does
+not follow redirects, so a server cannot forward it (and its token) to another address. All the
+servers of one greenhouse share its token: one compromised server can read the others' gardens.
+
+If browsers can reach Terrarium directly (a LAN, a published port), set `TERRARIUM_HOSTS` to the
+names you use: other `Host` headers are refused, which stops DNS rebinding. Idle connections are
+closed after 30 seconds.
 The Docker image runs as an unprivileged user and works with a read-only root filesystem.
 
 ## Reporting a vulnerability

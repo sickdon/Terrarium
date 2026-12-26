@@ -103,3 +103,22 @@ def test_page_has_no_inline_code():
     for script in ("terrarium.js", "greenhouse.js"):
         js = (WEB / script).read_text()
         assert "innerHTML" not in js and "eval(" not in js and "new Function" not in js
+
+
+def test_host_allowlist_blocks_dns_rebinding():
+    httpd = serve(Greenhouse([local("web", "calm")]), "127.0.0.1", 0, hosts={"127.0.0.1", "garden.lan"})
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        assert get(base + "/api/garden")[0] == 200                                         # Host: 127.0.0.1:port
+        assert get(base + "/api/garden", headers={"Host": "garden.lan"})[0] == 200
+        assert get(base + "/api/garden", headers={"Host": "evil.example:8080"})[0] == 421
+        assert get(base + "/", headers={"Host": "evil.example"})[0] == 421
+        assert get(base + "/healthz", headers={"Host": "evil.example"})[0] == 200           # the healthcheck still works
+    finally:
+        httpd.shutdown()
+
+
+def test_idle_clients_are_dropped():
+    from terrarium.server import make_handler
+    assert make_handler(Greenhouse([local("web", "calm")])).timeout == 30

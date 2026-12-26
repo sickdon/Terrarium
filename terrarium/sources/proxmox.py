@@ -43,7 +43,13 @@ class ProxmoxError(Exception):
 
 
 def normalize_fingerprint(fp: str) -> str:
-    return re.sub(r"[^0-9a-f]", "", fp.lower())
+    """'AB:CD:…' (as Proxmox shows it), or 'sha256 Fingerprint=AB:CD:…' (as openssl prints it)."""
+    if not fp.strip():
+        return ""
+    hexes = re.sub(r"[^0-9a-f]", "", fp.lower().rsplit("=", 1)[-1])
+    if len(hexes) != 64:
+        raise ValueError("PROXMOX_FINGERPRINT must be the SHA-256 fingerprint: 32 pairs like AB:CD:…")
+    return hexes
 
 
 class ProxmoxAPI:
@@ -60,6 +66,9 @@ class ProxmoxAPI:
         self.fingerprint = normalize_fingerprint(fingerprint)
         self.verify = verify
         self.timeout = timeout
+        if not verify and not self.fingerprint:
+            log.warning("PROXMOX_VERIFY_TLS=false: the token goes to whoever answers at %s. "
+                        "Set PROXMOX_FINGERPRINT instead.", self.host)
 
     def _context(self) -> ssl.SSLContext:
         if self.fingerprint or not self.verify:
@@ -193,7 +202,7 @@ class ProxmoxNode:
         now = time.time()
         out = []
         for r in self.api.get("/cluster/resources", type="vm") or []:
-            if r.get("node") != self.node or r.get("type") not in ("qemu", "lxc"):
+            if r.get("node") != self.node or r.get("type") not in ("qemu", "lxc") or not isinstance(r.get("vmid"), int):
                 continue
             onboot = self._onboot_of(r, now) if r.get("status") != "running" else None
             p = plant_from_guest(r, onboot, now, self.multi_node)

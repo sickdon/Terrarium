@@ -86,7 +86,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.2.0/terrarium_garden-1.2.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.2.1/terrarium_garden-1.2.1-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -277,6 +277,7 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `TERRARIUM_GARDENS_TOKEN` | — | Token sent to those servers |
 | `TERRARIUM_TOKEN` | — | Require this token on `/api/*` (`Authorization: Bearer`, or `#token=` in the browser) |
 | `TERRARIUM_LOCAL` | `on` | `off` leaves this machine out of the greenhouse |
+| `TERRARIUM_HOSTS` | any | Comma-separated host names the page may be opened as (`garden.lan,127.0.0.1`): any other `Host` is refused, which stops DNS-rebinding pages from reading the garden |
 | `PROXMOX_URL`, `PROXMOX_TOKEN` | — | Proxmox VE API and a read-only (PVEAuditor) API token |
 | `PROXMOX_FINGERPRINT` | — | SHA-256 fingerprint of a self-signed Proxmox certificate |
 | `PROXMOX_NODES` | all | Comma-separated nodes to show |
@@ -302,7 +303,10 @@ the snapshot format, so you can feed it from anything.
 ## Security
 
 Read-only by design, binds to `127.0.0.1`, and has no login of its own: `TERRARIUM_TOKEN` protects
-the data API when servers talk to each other, not a page for people. It shows container names,
+the data API when servers talk to each other, not a page for people. If browsers on your network can
+reach it directly, set `TERRARIUM_HOSTS` to the names you open it with, so a malicious web page cannot
+read it through DNS rebinding. The greenhouse never follows redirects, so a server cannot send it,
+or its token, anywhere else. It shows container names,
 images and site URLs: if you publish it, put it behind a reverse proxy with authentication. Never give
 it a writable Docker socket. See [SECURITY.md](SECURITY.md).
 

@@ -81,9 +81,10 @@ class Collector:
 GARDEN_ID = re.compile(r"^[a-z0-9-]{1,48}$")
 
 
-def make_handler(greenhouse, token: str = ""):
+def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
     """Routes:  /  (the greenhouse, or the only garden)  /g/<id>  /api/greenhouse  /api/garden?g=<id>
-    /api/diary?g=<id>  /healthz  and the static files. With a token, /api/* needs  Authorization: Bearer."""
+    /api/diary?g=<id>  /healthz  and the static files. With a token, /api/* needs  Authorization: Bearer.
+    With ``hosts`` (TERRARIUM_HOSTS), any other Host header is refused: no DNS rebinding."""
     page = (WEB / "index.html").read_text()
     house = (WEB / "greenhouse.html").read_text()
 
@@ -97,6 +98,14 @@ def make_handler(greenhouse, token: str = ""):
     class Handler(BaseHTTPRequestHandler):
         server_version = f"terrarium/{__version__}"
         sys_version = ""
+        timeout = 30          # seconds: a client that stops sending is dropped, it cannot hold a thread
+
+        def _host_ok(self) -> bool:
+            if not hosts:
+                return True
+            h = (self.headers.get("Host") or "").strip().lower()
+            h = h[1:].split("]", 1)[0] if h.startswith("[") else h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+            return h in hosts
 
         def log_message(self, fmt, *args):     # quiet by default
             log.debug("%s %s", self.address_string(), fmt % args)
@@ -126,6 +135,8 @@ def make_handler(greenhouse, token: str = ""):
 
         def do_GET(self):   # noqa: N802
             path, _, query = self.path.partition("?")
+            if path != "/healthz" and not self._host_ok():
+                return self._send(421, b"unknown host: add it to TERRARIUM_HOSTS\n", "text/plain; charset=utf-8")
             gid = (parse_qs(query).get("g") or [None])[0]
             if path.startswith("/api/"):
                 if not self._authorized():
@@ -168,7 +179,8 @@ def make_handler(greenhouse, token: str = ""):
     return Handler
 
 
-def serve(greenhouse, host: str = "127.0.0.1", port: int = 8080, token: str = "") -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer((host, port), make_handler(greenhouse, token))
+def serve(greenhouse, host: str = "127.0.0.1", port: int = 8080, token: str = "",
+          hosts: set[str] | None = None) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), make_handler(greenhouse, token, hosts))
     httpd.daemon_threads = True
     return httpd

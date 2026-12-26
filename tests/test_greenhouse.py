@@ -83,3 +83,35 @@ def test_build_greenhouse_from_env(tmp_path, monkeypatch):
     assert [g.id for g in house.gardens()] == ["nas"]
     house = build_greenhouse({}, "greenhouse", None, ZoneInfo("UTC"), None)
     assert len(house.gardens()) == 6 and {g.kind for g in house.gardens()} == {"local", "proxmox", "remote"}
+
+
+def test_a_redirect_never_carries_the_token_elsewhere():
+    """A member that redirects must not make the greenhouse send its token (or itself) to another host."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    seen = []
+
+    class Thief(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):   # noqa: N802
+            seen.append(self.headers.get("Authorization"))
+            self.send_response(200); self.end_headers(); self.wfile.write(b'{"version": 2}')
+
+    thief = ThreadingHTTPServer(("127.0.0.1", 0), Thief)
+
+    class Redirector(Thief):
+        def do_GET(self):   # noqa: N802
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{thief.server_address[1]}/api/garden")
+            self.end_headers()
+
+    evil = ThreadingHTTPServer(("127.0.0.1", 0), Redirector)
+    for s in (thief, evil):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        r = RemoteGarden("x", "x", f"http://127.0.0.1:{evil.server_address[1]}", token="shared")
+        r.tick()
+        assert not r.reachable and "redirects" in r.error and seen == []
+    finally:
+        thief.shutdown(); evil.shutdown()

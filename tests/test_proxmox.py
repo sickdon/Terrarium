@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from zoneinfo import ZoneInfo
 
 from terrarium import garden
 from terrarium.sources.proxmox import (ProxmoxAPI, ProxmoxError, ProxmoxNode, host_from_status, plant_from_guest,
@@ -167,3 +168,38 @@ def test_cluster_gives_one_garden_per_node(pve, tmp_path):
         assert len(o[0]["garden"]["beds"]) == 3 and o[0]["garden"]["sources"]["containers"] == "proxmox"
     finally:
         cluster.stop()
+
+
+def test_fingerprint_formats():
+    from terrarium.sources.proxmox import normalize_fingerprint
+    hexes = "0d" * 32
+    assert normalize_fingerprint(":".join(["0D"] * 32)) == hexes                       # as the Proxmox GUI shows it
+    assert normalize_fingerprint("sha256 Fingerprint=" + ":".join(["0D"] * 32)) == hexes  # as openssl prints it
+    assert normalize_fingerprint("") == ""
+    with pytest.raises(ValueError):
+        normalize_fingerprint("AB:CD")
+
+
+def test_strange_node_names_are_ignored(tmp_path):
+    from zoneinfo import ZoneInfo
+
+    from terrarium.greenhouse import ProxmoxCluster
+    from terrarium.server import Collector
+
+    class Api:
+        def nodes(self):
+            return [{"node": "../../etc/x", "status": "online"}, {"node": "pve1", "status": "online"}]
+
+    cluster = ProxmoxCluster(Api(), lambda src, node: (Collector(src, None, ZoneInfo("UTC"), name=node), None))
+    cluster._stop.set()                                                    # do not start background threads
+    cluster.refresh()
+    assert [g.name for g in cluster.gardens()] == ["pve1"]
+
+
+def test_database_name_of_a_node_stays_in_the_data_folder(tmp_path):
+    from terrarium.__main__ import build_greenhouse
+    house = build_greenhouse({"TERRARIUM_LOCAL": "off", "PROXMOX_URL": "https://pve.invalid:8006", "PROXMOX_TOKEN": "x"},
+                             None, str(tmp_path), ZoneInfo("UTC"), None)
+    make = house.clusters[0].make_collector
+    _, store = make(None, "../evil")
+    assert store.path.parent == tmp_path and store.path.name == "proxmox-_evil.db"

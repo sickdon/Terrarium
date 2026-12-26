@@ -7,6 +7,20 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-26
+
+### Security
+
+- The greenhouse no longer follows redirects. Before, a server listed in `TERRARIUM_GARDENS`
+  could answer with a redirect and receive the greenhouse's request, with its token, at any
+  other address (including `ftp://` and internal ones). Update if you use `TERRARIUM_GARDENS`.
+- Node names and guest ids coming from the Proxmox API are checked before they are used in
+  API paths and in database file names.
+- New `TERRARIUM_HOSTS`: refuse any other `Host` header, against DNS rebinding.
+- Connections that stop sending are closed after 30 seconds instead of holding a thread.
+- `PROXMOX_FINGERPRINT` accepts the openssl format too and refuses a malformed value at startup;
+  `PROXMOX_VERIFY_TLS=false` without a fingerprint now logs a warning.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
@@ -72,7 +86,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/sickdon/Terrarium/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/sickdon/Terrarium/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/sickdon/Terrarium/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/sickdon/Terrarium/releases/tag/v1.0.0
