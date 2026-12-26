@@ -1,6 +1,32 @@
-# Terrarium
+<p align="center">
+  <img src="docs/logo.svg" width="96" height="96" alt="">
+</p>
 
-**Your server, drawn as a living pixel-art garden — and a diary it writes every night.**
+<h1 align="center">Terrarium</h1>
+
+<p align="center">
+  <b>Your server, drawn as a living pixel-art garden — and a diary it writes every night.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sickdon/Terrarium/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/sickdon/Terrarium?sort=semver&color=4f9a3f"></a>
+  <a href="https://github.com/sickdon/Terrarium/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/sickdon/Terrarium/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/sickdon/Terrarium/pkgs/container/terrarium"><img alt="Docker image" src="https://img.shields.io/badge/docker-ghcr.io%2Fsickdon%2Fterrarium-2496ed?logo=docker&logoColor=white"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776ab?logo=python&logoColor=white">
+  <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-0-success">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/sickdon/Terrarium?color=blue"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-to-read-the-garden">How to read it</a> ·
+  <a href="#data-sources">Data sources</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+
+---
 
 Dashboards are great when you are looking for something. Terrarium is for the other 99% of the time:
 a picture you can glance at and *feel* whether things are fine. Every container is a plant, the CPU is
@@ -12,6 +38,61 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 |---|---|
 | ![Something is wrong: a sick plant and a dead one](docs/screenshots/trouble.png) | ![CPU storm](docs/screenshots/storm.png) |
 | ![Dusk, real moon phase](docs/screenshots/dusk.png) | ![Night, with fireflies](docs/screenshots/night.png) |
+
+## Features
+
+- 🌱 **Every container is a plant**, grouped in planters by Compose project, growing with its age.
+  Healthy ones bloom, unhealthy ones turn grey, crashed ones wilt.
+- ⛅ **The host is the weather**: CPU and load, network wind, memory mist, a pond for the disk.
+- 🦋 **Websites, updates and reboots** become butterflies, weeds, thistles and a sign by the shed.
+- 🌙 **The real sky**: sun, night and moon phase for your location.
+- 📓 **A diary**: every night the server writes a short page about its day.
+- 🔍 **Exact on hover**: every element has a card with the real numbers, and the indicators above the
+  picture show percentages and thresholds.
+- 🔌 **Reads what you already have**: `/proc`, the Docker API, or any Prometheus-compatible API.
+- 🔒 **Read-only and tiny**: Python standard library and plain JavaScript, no build step, no
+  dependencies, a strict Content-Security-Policy. Runs on amd64 and arm64 (Raspberry Pi included).
+
+## Quick start
+
+### Try the demo
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -e TERRARIUM_DEMO=trouble ghcr.io/sickdon/terrarium:1
+# open http://127.0.0.1:8080        demo scenarios: calm | busy | storm | trouble
+```
+
+### Watch a Docker host
+
+Download [`docker-compose.yml`](https://github.com/sickdon/Terrarium/releases/latest/download/docker-compose.yml)
+from the latest release. It runs Terrarium next to a **read-only** Docker socket proxy and mounts the
+host's `/proc` read-only. Set your timezone and location, then:
+
+```bash
+curl -LO https://github.com/sickdon/Terrarium/releases/latest/download/docker-compose.yml
+docker compose up -d
+# open http://127.0.0.1:8080
+```
+
+### Without Docker (Python 3.10+)
+
+Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
+
+```bash
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.0.0/terrarium_garden-1.0.0-py3-none-any.whl
+terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
+DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
+```
+
+### From source
+
+```bash
+git clone https://github.com/sickdon/Terrarium && cd Terrarium
+python -m terrarium --demo trouble
+```
+
+Terrarium has no authentication of its own and listens on `127.0.0.1`. To see it from elsewhere,
+publish it through a reverse proxy with authentication (see [Security](#security)).
 
 ## How to read the garden
 
@@ -47,39 +128,23 @@ from the numbers it sampled:
 > sign. The new kernel is still waiting in its pot. Christmas Eve: I wrapped my logs in tinsel. See you
 > tomorrow.
 
-## Try it in 10 seconds
+## Data sources
 
-No dependencies beyond Python 3.10+:
+Every part is optional: whatever is missing is simply not drawn. Sources can be combined, for
+example the host from Prometheus and the containers from the Docker API: `DOCKER_URL` and
+`TERRARIUM_SITES` take over containers and sites from Prometheus when they are set.
 
-```bash
-git clone https://github.com/sickdon/Terrarium && cd Terrarium
-python -m terrarium --demo trouble      # calm | busy | storm | trouble
-# open http://127.0.0.1:8080
-```
-
-## Run it for real
-
-### On the host (simplest)
-
-```bash
-python -m terrarium                     # reads /proc, the disk of /, apt-check and /var/run/reboot-required
-DOCKER_URL=unix:///var/run/docker.sock python -m terrarium   # + containers (needs access to the socket)
-```
-
-### With Docker Compose
-
-`docker-compose.example.yml` runs Terrarium next to a **read-only** Docker socket proxy and mounts the
-host's `/proc` read-only:
-
-```bash
-cp docker-compose.example.yml docker-compose.yml   # adjust timezone, location, sites
-docker compose up -d
-```
+| Source | Enable with | Gives |
+|---|---|---|
+| Local | the default when `PROMETHEUS_URL` is not set | CPU, load, memory, network, disk, uptime, apt updates, reboot flag |
+| Docker API | `DOCKER_URL` | Containers with health, restarts, exit codes and Compose project |
+| Prometheus-compatible | `PROMETHEUS_URL`, `PROMETHEUS_SELECTOR` | Host, containers, sites and updates from exporters (below) |
+| Website checks | `TERRARIUM_SITES` | Up/down and response time, checked every minute |
 
 ### With Prometheus (or VictoriaMetrics, Mimir, Thanos…)
 
 ```bash
-PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"' python -m terrarium
+PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"' terrarium
 ```
 
 | Part | Exporter | Metrics used |
@@ -88,8 +153,6 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | Containers | cAdvisor | `container_start_time_seconds` (running containers only, no healthchecks — add `DOCKER_URL` for those) |
 | Sites | blackbox_exporter | `probe_success`, `probe_duration_seconds` |
 | Updates | apt textfile collector | `apt_upgrades_pending`, `node_reboot_required` |
-
-Every part is optional: whatever is missing is simply not drawn.
 
 ## Configuration
 
@@ -105,8 +168,10 @@ Every part is optional: whatever is missing is simply not drawn.
 | `TERRARIUM_PARKED` | — | Comma-separated containers stopped on purpose (or label them `terrarium.parked=true`) |
 | `TERRARIUM_SITES` | — | Comma-separated URLs to check every minute |
 | `TERRARIUM_PROC` / `TERRARIUM_DISK_PATH` | `/proc` / `/` | Where to read the host from (for containers) |
+| `TERRARIUM_REBOOT_FILE` | `/var/run/reboot-required` | The file whose presence means a reboot is needed |
+| `TERRARIUM_LOG` | `INFO` | Log level |
 
-`python -m terrarium --help` lists the command-line flags.
+`terrarium --help` lists the command-line flags.
 
 ## Embed it in your own page
 
@@ -129,7 +194,11 @@ Read-only by design, no authentication of its own, binds to `127.0.0.1`. It show
 images and site URLs: if you publish it, put it behind a reverse proxy with authentication. Never give
 it a writable Docker socket. See [SECURITY.md](SECURITY.md).
 
-## Development
+## Contributing
+
+Bug reports, ideas for new garden elements, new data sources and better pixel art are welcome.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup (two commands) and the few rules that keep
+Terrarium small and safe, and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ```bash
 pip install pytest && python -m pytest -q
@@ -146,4 +215,4 @@ into birdsong.
 
 ## License
 
-[MIT](LICENSE)
+Terrarium is released under the [MIT License](LICENSE).

@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to Terrarium are written here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/): the garden JSON (`version` field) and the
+environment variables are the public interface.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-26
+
+The first public release.
+
+### Added
+
+- A pixel-art garden drawn from live server metrics: every container is a plant in the planter of
+  its Compose project, the CPU is the weather, network is wind, memory is mist, the disk is a pond.
+- Plant states for healthy, running without a healthcheck, starting, unhealthy, stopped by an error,
+  and stopped on purpose or finished one-off jobs. Plants grow with the age of the container.
+- Websites as butterflies (fireflies at night), package updates as weeds, security updates as
+  thistles, a sign when a reboot is required, snails for containers outside any project.
+- The real sun, night sky and moon phase for your location. The name of the weather follows the sun:
+  a clear sky after sunset instead of "sunny".
+- Hover (or tap) cards with the exact numbers for every element, and a row of indicators with
+  percentages and thresholds above the picture.
+- A diary: every night the server writes a short page about the day, from the samples it kept.
+- Data sources: local `/proc` and disk, the Docker API (read-only), Prometheus-compatible APIs
+  (Prometheus, VictoriaMetrics, Mimir, Thanos) with node_exporter, cAdvisor, blackbox_exporter and
+  the apt textfile collector, and built-in website checks. Four demo scenarios.
+- A front end of two static files with no dependencies, working under a strict
+  Content-Security-Policy, that can be embedded in any page.
+- Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
+  and a Python package with no dependencies.
+
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/sickdon/Terrarium/releases/tag/v1.0.0

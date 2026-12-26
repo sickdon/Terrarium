@@ -1,0 +1,69 @@
+# Contributing to Terrarium
+
+Thanks for wanting to make the garden better. Bug reports, ideas for new garden elements, new data
+sources, better pixel art and fixes to the docs are all welcome.
+
+## Before you start
+
+- **Bugs:** open an issue with the bug template. Say how you run Terrarium (Docker, Compose, pip)
+  and which data source it reads (local, Docker, Prometheus). A screenshot helps a lot.
+- **Ideas:** open a discussion or a feature request first if the change is big (a new kind of
+  element in the garden, a new source), so we can agree on what it should look like.
+- **Security problems:** do not open a public issue; see [SECURITY.md](SECURITY.md).
+
+## Development setup
+
+You need Python 3.10 or newer. Node.js is only used to check the JavaScript syntax.
+
+```bash
+git clone https://github.com/sickdon/Terrarium && cd Terrarium
+python -m terrarium --demo trouble          # http://127.0.0.1:8080, reloads nothing: restart after changes
+pip install pytest && python -m pytest -q
+node --check terrarium/web/terrarium.js
+```
+
+The demo scenarios (`calm`, `busy`, `storm`, `trouble`) draw every element without a real server.
+
+## Project layout
+
+| Path | What it does |
+|---|---|
+| `terrarium/garden.py` | Turns a snapshot of the server into the garden JSON: states, weather, beds |
+| `terrarium/diary.py` | Writes the nightly page from a day of samples |
+| `terrarium/store.py` | SQLite for samples and diary pages |
+| `terrarium/server.py` | The HTTP server (standard library only) and the collector loop |
+| `terrarium/sources/` | Where the numbers come from: `local`, `docker`, `prometheus`, `probes`, `demo` |
+| `terrarium/web/` | The front end: `terrarium.js` draws the canvas, `terrarium.css` styles it |
+
+## Principles
+
+These keep Terrarium easy to install and safe to run. Pull requests that break them will be asked
+to change.
+
+1. **No dependencies.** Python standard library only, plain JavaScript, no build step.
+2. **Read-only.** Terrarium never changes anything on the server it watches. Docker access is GET only.
+3. **Nothing made up.** Every element is drawn from a real number, except in demo mode. If a number
+   is missing, the element is not drawn.
+4. **Strict CSP.** No inline scripts or styles, no external requests from the browser.
+   Hover cards build their content with `textContent`, never `innerHTML`.
+5. **Readable at a glance, exact on hover.** A new element needs a hover card with the real numbers
+   and a row in the README table.
+
+## Pull requests
+
+- Keep each pull request to one change, with tests for the Python side.
+- If the picture changes, attach a before/after screenshot.
+- Add a line to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md).
+- Run the tests and `node --check` before pushing; CI runs them on Python 3.10, 3.12 and 3.13.
+
+## Releases (maintainers)
+
+1. Move the `Unreleased` entries of `CHANGELOG.md` under a new version heading.
+2. Set `__version__` in `terrarium/__init__.py` to the same version.
+3. Commit, then `git tag v1.2.3 && git push origin v1.2.3`.
+
+The release workflow runs the checks, publishes the Docker image to GitHub Container Registry,
+builds the Python package and creates the GitHub release with its notes and files.
+
+By contributing you agree that your work is released under the [MIT License](LICENSE) and that you
+will follow the [Code of Conduct](CODE_OF_CONDUCT.md).

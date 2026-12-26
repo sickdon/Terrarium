@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and show-and-tell
+    url: https://github.com/sickdon/Terrarium/discussions
+    about: Ask how to set something up, or share a screenshot of your garden.
+  - name: Report a security problem
+    url: https://github.com/sickdon/Terrarium/security/advisories/new
+    about: Privately, so it can be fixed before it is public.
