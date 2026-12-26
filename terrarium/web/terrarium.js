@@ -63,7 +63,18 @@
   const hex = (c) => "#" + c.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
   const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => lerp(v, y[i], t))); };
   function px(g, x, y, c, w = 1, h = 1) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
-  function canvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+  // Off-screen layers are drawn once and reused. Browsers may throw their pixels away (Chrome on
+  // Android does it to a tab in the background): then every layer is drawn again.
+  let layersLost = false;
+  function canvas(w, h) {
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.addEventListener("contextlost", () => { layersLost = true; });
+    c.addEventListener("contextrestored", () => { layersLost = true; });
+    return c;
+  }
+  // a tiny probe whose single pixel is always opaque: if it reads transparent, the layers are gone
+  const probe = canvas(1, 1), probeG = probe.getContext("2d", { willReadFrequently: true });
+  probeG.fillStyle = "#010203"; probeG.fillRect(0, 0, 1, 1);
 
   // ================================================================== 3x5 pixel font
   const FONT = {
@@ -887,6 +898,7 @@
   // ================================================================== frame
   function frame(ms) {
     const t = ms / 1000;
+    if (layersLost || probeG.getImageData(0, 0, 1, 1).data[3] === 0) redrawLayers();
     const a = astro(Date.now());
     const host = G && G.host;
     const wind = host ? clamp(Math.log10((host.net_bps || 0) + 1) / 7, 0, 1) : .1;
@@ -1180,7 +1192,13 @@
     if (ms - last >= FPS_MS) { last = ms; frame(ms); }
     requestAnimationFrame(loop);
   }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+  function redrawLayers() {
+    layersLost = false;
+    skyCache = null; skyKey = ""; sceneCache = null; bedCache = null; bedKey = ""; cloudSprites.clear();
+    probeG.fillStyle = "#010203"; probeG.fillRect(0, 0, 1, 1);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { redrawLayers(); load(); } });
+  window.addEventListener("pageshow", redrawLayers);
   load(); loadDiary();
   setInterval(load, 60000);   // also refreshes the HUD, so the weather name follows sunset within a minute
   if (reduced) { frame(0); setInterval(() => frame(performance.now()), 60000); }

@@ -7,6 +7,15 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-26
+
+### Fixed
+
+- Hills, hedge, planters and path could disappear, leaving the plants floating on the sky. Browsers
+  may discard the pixels of off-screen canvases (Chrome on Android does it to tabs in the
+  background), and the garden kept using the empty layers. It now notices and draws them again,
+  and also redraws them whenever the tab becomes visible.
+
 ## [1.3.0] - 2026-12-26
 
 ### Changed
@@ -104,7 +113,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/sickdon/Terrarium/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/sickdon/Terrarium/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/sickdon/Terrarium/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/sickdon/Terrarium/compare/v1.1.0...v1.2.0
