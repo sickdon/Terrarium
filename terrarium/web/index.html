@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Terrarium</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/terrarium.css">
+<script src="/terrarium.js" defer></script>
+</head>
+<body class="tr-page-body">
+<main class="tr-main">
+  <header class="tr-header">
+    <h1>Terrarium</h1>
+    <p>This server, drawn as a garden. Everything alive in it comes from live metrics.</p>
+  </header>
+  <div data-terrarium data-state-url="/api/garden"></div>
+  <details class="tr-legend">
+    <summary>How to read the garden</summary>
+    <dl>
+      <dt>Plants</dt><dd>One per container, in the planter of its Compose project. Taller = older (full size after 30 days).</dd>
+      <dt>Flowers</dt><dd>Open flower = healthy · coloured bud = running without a healthcheck · grey petals and <b>⚠</b> = unhealthy · brown, bent and <b>✖</b> = stopped unexpectedly · pale bud and <b>z</b> = stopped on purpose or a finished one-off job.</dd>
+      <dt>Sky</dt><dd>CPU: sun, then clouds, rain and a storm when the load is above 1.5× the cores. Sun, moon phase and night are the real ones for your location.</dd>
+      <dt>Wind and mist</dt><dd>Wind follows network traffic; mist rises when memory is above 75%.</dd>
+      <dt>Pond</dt><dd>Disk usage: the fuller the disk, the higher the water. Over 80% it overflows.</dd>
+      <dt>Butterflies</dt><dd>One per website that answers, fireflies at night. A grey one on the path is a site that is down.</dd>
+      <dt>Weeds</dt><dd>One for every four pending package updates; purple thistles are security updates. A sign appears when a reboot is required.</dd>
+      <dt>Snails</dt><dd>Containers outside any project: test runs and one-off <code>docker run</code>.</dd>
+    </dl>
+  </details>
+  <h2>The diary</h2>
+  <p class="tr-muted">Every night the server writes a page about the day that just ended.</p>
+  <ol data-terrarium-diary data-diary-url="/api/diary"></ol>
+</main>
+</body>
+</html>

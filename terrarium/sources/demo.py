@@ -1,0 +1,77 @@
+"""A made-up server, so anyone can see the garden without connecting anything.
+
+``scenario`` picks the mood: "calm" (default), "busy", "storm" or "trouble" (a few things broken).
+CPU follows the time of day, so the garden changes while you watch it.
+"""
+from __future__ import annotations
+
+import math
+import time
+
+PROJECTS = {
+    "shop": ["shop-web-1", "shop-api-1", "shop-db-1", "shop-worker-1", "shop-migrate-1"],
+    "blog": ["blog-web-1", "blog-db-1"],
+    "monitoring": ["monitoring-grafana-1", "monitoring-prometheus-1", "monitoring-node-exporter-1"],
+    "mail": ["mail-relay-1"],
+    "staging": ["staging-web-1", "staging-api-1"],
+}
+AGES = {"shop-worker-1": 2.5, "mail-relay-1": 11, "blog-web-1": 19, "monitoring-grafana-1": 6}
+NO_HEALTHCHECK = {"shop-worker-1", "monitoring-node-exporter-1", "mail-relay-1"}
+SITES = ["https://shop.example.org", "https://blog.example.org", "https://status.example.org"]
+
+
+class Demo:
+    name = "demo"
+
+    def __init__(self, scenario: str = "calm"):
+        self.scenario = scenario if scenario in ("calm", "busy", "storm", "trouble") else "calm"
+        self.started = time.time()
+
+    def snapshot(self, now: float | None = None) -> dict:
+        now = time.time() if now is None else now
+        hour = (now % 86400) / 3600
+        wave = (math.sin((hour - 9) / 24 * 2 * math.pi) + 1) / 2          # busier in the afternoon
+        jitter = (math.sin(now / 37) + math.sin(now / 11)) / 2
+        cpu = {"calm": 3 + 6 * wave, "busy": 30 + 20 * wave, "storm": 92, "trouble": 14 + 8 * wave}[self.scenario]
+        cpu = max(0.5, cpu + 2 * jitter)
+        cores = 4
+        load = cpu / 100 * cores * (1.9 if self.scenario == "storm" else 1)
+        ram = {"calm": 46, "busy": 71, "storm": 88, "trouble": 64}[self.scenario] + 2 * jitter
+        disk = {"calm": 41, "busy": 63, "storm": 86, "trouble": 82}[self.scenario]
+        total_ram, total_disk = 8e9, 80e9
+        trouble = self.scenario == "trouble"
+        containers = []
+        for project, names in PROJECTS.items():
+            for n in names:
+                c = {"name": n, "project": project, "running": True, "health": "healthy",
+                     "age_s": AGES.get(n, 40) * 86400, "restarts": 0, "image": f"example/{n.rsplit('-', 1)[0]}:latest"}
+                if n in NO_HEALTHCHECK:
+                    c["health"] = None
+                if n.endswith("migrate-1"):
+                    c.update(running=False, health=None, oneshot_ok=True, status="Exited (0) 3 days ago")
+                if project == "staging":
+                    c.update(running=False, health=None, parked=True, status="Exited (0) 2 weeks ago")
+                if trouble and n == "shop-api-1":
+                    c.update(health="unhealthy", restarts=4, status="Up 2 hours (unhealthy)")
+                if trouble and n == "blog-db-1":
+                    c.update(running=False, health=None, status="Exited (137) 12 minutes ago")
+                if c.get("running") and not c.get("status"):
+                    c["status"] = f"Up {int(c['age_s'] // 86400)} days" + (f" ({c['health']})" if c["health"] else "")
+                containers.append(c)
+        if self.scenario in ("busy", "trouble"):
+            containers.append({"name": "shop-test-run-7f3a", "project": "shop-test", "running": True})
+            containers.append({"name": "eager_turing", "project": "", "running": True})
+        sites = [{"url": u, "up": not (trouble and "blog" in u), "latency_s": 0.08 + 0.05 * i + 0.02 * jitter}
+                 for i, u in enumerate(SITES)]
+        return {
+            "host": {"cpu": cpu, "ram": ram, "ram_used": total_ram * ram / 100, "ram_total": total_ram, "swap": 3.0,
+                     "disk": disk, "disk_free": total_disk * (1 - disk / 100), "disk_total": total_disk,
+                     "load1": load, "load5": load * .9, "load15": load * .8, "cores": cores,
+                     "net_bps": {"calm": 20e3, "busy": 900e3, "storm": 6e6, "trouble": 150e3}[self.scenario] * (1 + .3 * jitter),
+                     "uptime_s": 41 * 86400},
+            "containers": containers,
+            "sites": sites,
+            "updates": {"pending": {"calm": 3, "busy": 17, "storm": 26, "trouble": 41}[self.scenario],
+                        "security": {"calm": 0, "busy": 1, "storm": 2, "trouble": 3}[self.scenario],
+                        "reboot_required": self.scenario != "calm", "reboot_since": now - 9 * 86400},
+        }

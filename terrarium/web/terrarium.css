@@ -1,0 +1,85 @@
+/*! Terrarium — MIT License. Every class is prefixed with tr- so it can live inside any page. */
+[data-terrarium] {
+  --tr-bg: #ffffff; --tr-fg: #1b1b1b; --tr-muted: #5f6368; --tr-line: #dcdcd6;
+  --tr-ok: #1d7a3a; --tr-info: #1f5fbf; --tr-warn: #9a6400; --tr-bad: #b3261e;
+  --tr-ok-bg: #e7f4ea; --tr-info-bg: #e8f0fc; --tr-warn-bg: #fff4dc; --tr-bad-bg: #fdecea; --tr-muted-bg: #f0f0ec;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tr-fg);
+}
+@media (prefers-color-scheme: dark) {
+  [data-terrarium] {
+    --tr-bg: #1d1d1d; --tr-fg: #ececec; --tr-muted: #a8a8a8; --tr-line: #3a3a3a;
+    --tr-ok: #6fcf8a; --tr-info: #8fb0ff; --tr-warn: #f2c061; --tr-bad: #ff8a80;
+    --tr-ok-bg: #16301f; --tr-info-bg: #18243d; --tr-warn-bg: #3a2e12; --tr-bad-bg: #3d1a18; --tr-muted-bg: #262626;
+  }
+}
+
+/* ------------------------------------------------------------ indicators */
+.tr-hud { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 0 0 10px; }
+.tr-tile { background: var(--tr-bg); border: 1px solid var(--tr-line); border-left: 4px solid var(--tr-muted);
+  border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tr-tile-top { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+.tr-tile-label { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--tr-muted); }
+.tr-tile-hint { font-size: .72rem; color: var(--tr-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr-tile-hint::before { content: "→ "; }
+.tr-tile-value { font-size: 1.35rem; font-weight: 700; line-height: 1.15; }
+.tr-tile-sub { font-size: .8rem; color: var(--tr-muted); overflow: hidden; text-overflow: ellipsis; }
+.tr-bar { height: 6px; border-radius: 3px; background: var(--tr-muted-bg); overflow: hidden; }
+.tr-bar i { display: block; height: 100%; background: currentColor; border-radius: 3px; }
+.tr-tile.tr-ok { border-left-color: var(--tr-ok); } .tr-tile.tr-ok .tr-bar { color: var(--tr-ok); }
+.tr-tile.tr-info { border-left-color: var(--tr-info); } .tr-tile.tr-info .tr-bar { color: var(--tr-info); }
+.tr-tile.tr-warn { border-left-color: var(--tr-warn); background: var(--tr-warn-bg); } .tr-tile.tr-warn .tr-bar { color: var(--tr-warn); }
+.tr-tile.tr-bad { border-left-color: var(--tr-bad); background: var(--tr-bad-bg); } .tr-tile.tr-bad .tr-bar { color: var(--tr-bad); }
+.tr-tile.tr-warn .tr-tile-value { color: var(--tr-warn); }
+.tr-tile.tr-bad .tr-tile-value { color: var(--tr-bad); }
+
+/* ------------------------------------------------------------ the garden */
+.tr-stage { position: relative; margin: 0 0 8px; background: #0d1020; border: 1px solid var(--tr-line);
+  border-radius: 10px; overflow: hidden; }
+.tr-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated;
+  image-rendering: crisp-edges; cursor: crosshair; touch-action: manipulation; }
+.tr-caption { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 6px;
+  background: rgba(0, 0, 0, .5); color: #f4f1e6; font-size: .78rem; pointer-events: none; }
+.tr-alert { margin: 0 0 10px; padding: 8px 12px; border-radius: 6px; background: var(--tr-bad-bg); color: var(--tr-bad); }
+
+/* ------------------------------------------------------------ hover card */
+.tr-card { position: absolute; z-index: 2; width: max-content; max-width: min(340px, 80%); padding: 10px 12px;
+  border-radius: 10px; background: rgba(18, 20, 26, .94); color: #f3f3f3; box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+  font-size: .86rem; line-height: 1.4; pointer-events: none; border: 1px solid rgba(255, 255, 255, .12); }
+.tr-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tr-card-title { font-size: .98rem; font-weight: 700; overflow-wrap: anywhere; }
+.tr-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 600; }
+.tr-card-sub { color: #b9bcc4; font-size: .8rem; margin-top: 1px; }
+.tr-card-note { margin: 6px 0 0; color: #e2e4e8; }
+.tr-card-rows { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0 0; }
+.tr-card-rows dt { color: #a9adb6; }
+.tr-card-rows dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tr-pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: .74rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .03em; }
+.tr-pill.tr-ok { background: #1f6f3a; color: #e9ffef; }
+.tr-pill.tr-info { background: #24508f; color: #eaf2ff; }
+.tr-pill.tr-warn { background: #8a5a00; color: #fff3d6; }
+.tr-pill.tr-bad { background: #a3241b; color: #ffeceb; }
+.tr-pill.tr-muted { background: #4a4d55; color: #eeeeee; }
+
+/* ------------------------------------------------------------ diary (optional) */
+[data-terrarium-diary] { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.tr-page { background: var(--tr-bg, #fff); border: 1px solid var(--tr-line, #ddd); border-left: 4px solid #e2b33c;
+  border-radius: 8px; padding: 12px 16px; }
+.tr-page h3 { font-size: 1rem; margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.tr-page p { margin: 0; font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif; font-size: 1.02rem; }
+.tr-page-weather { font-size: .76rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.tr-w-breezy { border-left-color: #8cc7a1; } .tr-w-cloudy { border-left-color: #9aa3ad; }
+.tr-w-rainy { border-left-color: #4f86c6; } .tr-w-stormy { border-left-color: #6b4fa8; }
+
+/* ------------------------------------------------------------ standalone page (index.html) */
+.tr-page-body { margin: 0; background: #f4f3ee; color: #1b1b1b; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+@media (prefers-color-scheme: dark) { .tr-page-body { background: #121212; color: #ececec; } }
+.tr-main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+.tr-header h1 { margin: 0; font-size: 1.7rem; }
+.tr-header p, .tr-muted { margin: 2px 0 14px; opacity: .75; }
+.tr-legend { margin: 6px 0 22px; padding: 10px 14px; border: 1px solid rgba(127, 127, 127, .3); border-radius: 8px; }
+.tr-legend summary { cursor: pointer; font-weight: 600; }
+.tr-legend dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 10px 0 0; }
+.tr-legend dt { font-weight: 600; }
+.tr-legend dd { margin: 0; }
+.tr-main h2 { font-size: 1.2rem; margin: 24px 0 4px; }

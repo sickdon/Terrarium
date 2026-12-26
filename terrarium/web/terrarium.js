@@ -1,0 +1,1119 @@
+/*! Terrarium — your server, drawn as a living garden. MIT License. */
+// Usage: <div data-terrarium data-state-url="/api/garden"></div>  (+ terrarium.css)
+// Optional: <ol data-terrarium-diary data-diary-url="/api/diary"></ol>
+// No dependencies, no inline scripts or styles: works under a strict Content-Security-Policy.
+// The state URL is polled every 60 s; on 401/403 polling stops and a notice asks to reload.
+(() => {
+  "use strict";
+  const root = document.querySelector("[data-terrarium]");
+  if (!root) return;
+
+  // ================================================================== constants
+  const W = 480, H = 270;
+  const HORIZON = 152, BASE = 210, BOX_H = 13, PATH_Y = 248;
+  const POND = { x0: 390, x1: 472, y0: 192, y1: 240 };
+  const BEDS_X0 = 10, BEDS_X1 = 338, SIGN_X = 346;
+  const FPS_MS = 50;
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ================================================================== DOM
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  const hud = el("div", "tr-hud");
+  const stage = el("figure", "tr-stage");
+  const cv = el("canvas", "tr-canvas");
+  cv.width = W; cv.height = H;
+  cv.setAttribute("role", "img");
+  cv.setAttribute("aria-label", "Animated garden drawn from the server metrics. Hover or tap anything to see what it means.");
+  const card = el("div", "tr-card");
+  card.hidden = true;
+  const caption = el("figcaption", "tr-caption", "Waking the garden up…");
+  const alertBox = el("p", "tr-alert");
+  alertBox.hidden = true;
+  alertBox.setAttribute("role", "status");
+  stage.append(cv, card, caption);
+  root.append(hud, stage, alertBox);
+  const ctx = cv.getContext("2d");
+  const world = document.createElement("canvas");
+  world.width = W; world.height = H;
+  const wg = world.getContext("2d");
+
+  // ================================================================== utilities
+  function prng(seed) {                          // mulberry32
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const hex = (c) => "#" + c.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
+  const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => lerp(v, y[i], t))); };
+  function px(g, x, y, c, w = 1, h = 1) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
+  function canvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+
+  // ================================================================== 3x5 pixel font
+  const FONT = {
+    A: "010101111101101", B: "110101110101110", C: "011100100100011", D: "110101101101110", E: "111100110100111",
+    F: "111100110100100", G: "011100101101011", H: "101101111101101", I: "111010010010111", J: "001001001101010",
+    K: "101101110101101", L: "100100100100111", M: "101111111101101", N: "110101101101101", O: "010101101101010",
+    P: "110101110100100", Q: "010101101110011", R: "110101110101101", S: "011100010001110", T: "111010010010010",
+    U: "101101101101111", V: "101101101101010", W: "101101111111101", X: "101101010101101", Y: "101101010010010",
+    Z: "111001010100111", 0: "111101101101111", 1: "010110010010111", 2: "110001010100111", 3: "110001010001110",
+    4: "101101111001001", 5: "111100110001110", 6: "011100111101111", 7: "111001010010010", 8: "111101111101111",
+    9: "111101111001110", "-": "000000111000000", ".": "000000000000010", "+": "000010111010000",
+    "%": "101001010100101", "!": "010010010000010", ":": "000010000010000", "_": "000000000000111",
+    "/": "001001010100100", " ": "000000000000000",
+  };
+  const textWidth = (s) => s.length * 4 - 1;
+  function text(g, s, x, y, c) {
+    for (const ch of s.toUpperCase()) {
+      const gl = FONT[ch] || FONT["?"] || FONT[" "];
+      for (let i = 0; i < 15; i++) if (gl[i] === "1") px(g, x + (i % 3), y + ((i / 3) | 0), c);
+      x += 4;
+    }
+  }
+
+  // ================================================================== formatting
+  const fmtPct = (v) => v == null ? "—" : (v < 10 ? v.toFixed(1) : Math.round(v)) + "%";
+  function fmtBytes(n) {
+    if (n == null) return "—";
+    const u = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0;
+    while (Math.abs(n) >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+    return i ? `${n.toFixed(n < 10 ? 1 : 0)} ${u[i]}` : `${Math.round(n)} B`;
+  }
+  const fmtRate = (n) => n == null ? "—" : fmtBytes(n) + "/s";
+  function fmtDays(d) {
+    if (d == null) return "unknown";
+    if (d < 1) return `${Math.max(1, Math.round(d * 24))} hours`;
+    return `${d.toFixed(d < 10 ? 1 : 0)} days`;
+  }
+  const fmtTime = (date) => date ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
+
+  // ================================================================== sun and moon
+  const RAD = Math.PI / 180;
+  let LAT = 45, LON = -new Date().getTimezoneOffset() / 4;     // rough guess until the server says
+  function astro(ms) {
+    const d = ms / 86400000 - 10957.5;
+    const g = (357.529 + 0.98560028 * d) * RAD;
+    const q = 280.459 + 0.98564736 * d;
+    const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD;
+    const e = (23.439 - 0.00000036 * d) * RAD;
+    const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) / RAD;
+    const dec = Math.asin(Math.sin(e) * Math.sin(L));
+    const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+    const norm = (a) => ((a % 360) + 540) % 360 - 180;
+    const ha = norm(gmst * 15 + LON - ra);
+    const elev = (h) => Math.asin(Math.sin(LAT * RAD) * Math.sin(dec) + Math.cos(LAT * RAD) * Math.cos(dec) * Math.cos(h * RAD)) / RAD;
+    const age = (((ms - 947182440000) / 86400000) % 29.530588853 + 29.530588853) % 29.530588853;
+    const phase = age / 29.530588853;
+    const mha = norm(ha - phase * 360);
+    return { sun: { ha, el: elev(ha) }, moon: { ha: mha, el: elev(mha), phase } };
+  }
+  const skyPos = (ha, el) => ({ x: W / 2 + ha / 100 * 220, y: HORIZON - 6 - el / 70 * 150 });
+  function sunTimes() {
+    const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    let rise = null, set = null, prev = astro(start).sun.el;
+    for (let m = 5; m <= 1440; m += 5) {
+      const e = astro(start + m * 60000).sun.el;
+      if (prev < -0.833 && e >= -0.833) rise = new Date(start + m * 60000);
+      if (prev >= -0.833 && e < -0.833) set = new Date(start + m * 60000);
+      prev = e;
+    }
+    return { rise, set };
+  }
+  function moonName(p) {
+    const n = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"];
+    return n[Math.round(p * 8) % 8];
+  }
+
+  // ================================================================== state
+  let G = null;                 // garden JSON
+  let plants = [];              // laid-out plants
+  let bedBoxes = [];            // laid-out beds
+  let hits = [];                // hover regions, rebuilt every frame
+  let pointer = null;           // {x, y} in canvas pixels
+  let pinned = false;           // tapped on touch screens
+  let hovered = null;
+  let stopped = false;
+  let lightning = 0;
+  const lightFrom = { dark: 0, dusk: 0, overcast: 0 };
+
+  // palettes: [light, mid, dark]
+  const PETALS = [["#ff8a95", "#e84a5f", "#a8283d"], ["#ffc46b", "#ff9f1c", "#c46d00"], ["#fff07a", "#ffd23f", "#c9a218"],
+    ["#e0b3ff", "#c77dff", "#8a4fc4"], ["#a3e7ff", "#4cc9f0", "#1f8fb8"], ["#ffb3d1", "#ff70a6", "#c43f78"],
+    ["#ffffff", "#ecebe4", "#b9b6a8"], ["#ff9e7a", "#ff6b35", "#c2421a"]];
+  const SPECIES = ["daisy", "tulip", "sunflower", "rose", "lavender", "bush", "cactus"];
+  const SICK = "#a59f8a";
+
+  // ================================================================== layout
+  function layout() {
+    plants = []; bedBoxes = [];
+    const beds = (G && G.beds) || [];
+    const total = beds.reduce((n, b) => n + b.plants.length, 0);
+    if (!total) return;
+    const gap = 10, span = BEDS_X1 - BEDS_X0 - gap * (beds.length - 1);
+    const step = clamp(span / total, 4, 26);
+    let x = BEDS_X0 + Math.max(0, (span - step * total) / 2);
+    for (const b of beds) {
+      const x0 = x;
+      for (const p of b.plants) {
+        const r = prng(p.seed);
+        plants.push({ p, bed: b, x: Math.round(x + step / 2 + (r() - .5) * step * .25), r: p.seed });
+        x += step;
+      }
+      bedBoxes.push({ b, x0: Math.round(x0) - 2, x1: Math.round(x) + 2 });
+      x += gap;
+    }
+  }
+
+  // ================================================================== cached layers
+  let skyCache = null, skyKey = "";
+  function skyLayer(a) {
+    const el = a.sun.el;
+    const day = clamp((el + 4) / 16, 0, 1);
+    const dusk = clamp(1 - Math.abs(el - 1) / 10, 0, 1);
+    const wx = G ? G.weather : "unknown";
+    const over = { cloudy: .3, rainy: .6, stormy: .8 }[wx] || 0;
+    const key = [Math.round(day * 20), Math.round(dusk * 20), wx].join();
+    if (skyCache && key === skyKey) return skyCache;
+    skyKey = key;
+    const c = skyCache || canvas(W, HORIZON + 12);
+    skyCache = c;
+    const g = c.getContext("2d");
+    const top = mix(mix("#070b1f", "#3f8fd8", day), "#4a5260", over * day * .9);
+    let bottom = mix(mix("#18214a", "#bfe6f7", day), "#8d95a0", over * day * .8);
+    if (dusk > 0) bottom = mix(bottom, "#ff9a62", dusk * .75);
+    const mid = dusk > 0 ? mix(mix(top, bottom, .55), "#c86b8a", dusk * .45) : mix(top, bottom, .55);
+    const img = g.createImageData(c.width, c.height);
+    const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const bands = 14;
+    for (let y = 0; y < c.height; y++) {
+      const t = y / (c.height - 1);
+      for (let x = 0; x < c.width; x++) {
+        const f = t * bands, b0 = Math.floor(f), frac = f - b0;
+        const th = (bayer[(y & 3) * 4 + (x & 3)] + .5) / 16;
+        const tt = clamp((b0 + (frac > th ? 1 : 0)) / bands, 0, 1);
+        const col = tt < .55 ? rgb(mix(top, mid, tt / .55)) : rgb(mix(mid, bottom, (tt - .55) / .45));
+        const i = (y * c.width + x) * 4;
+        img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
+  let sceneCache = null;
+  function sceneLayer() {
+    if (sceneCache) return sceneCache;
+    const c = canvas(W, H), g = c.getContext("2d");
+    const r = prng(5);
+    // far mountains
+    for (let x = 0; x < W; x++) {
+      const y = HORIZON - 30 - 10 * Math.sin(x * .013 + 1) - 6 * Math.sin(x * .037 + 2) - 3 * Math.sin(x * .09);
+      px(g, x, y, "#9db8c9", 1, H);
+      if (y < HORIZON - 46) px(g, x, y, "#e8f1f5", 1, 1);                  // a little snow on the peaks
+    }
+    for (let x = 0; x < W; x++) px(g, x, HORIZON - 22 - 4 * Math.sin(x * .02 + 4), "#8fb0bd", 1, H);
+    // rolling hills with trees
+    const hill = (x) => HORIZON - 10 - 6 * Math.sin(x * .021 + 1.3) - 3 * Math.sin(x * .055 + .4);
+    for (let x = 0; x < W; x++) { const y = hill(x); px(g, x, y, "#76a866", 1, H); px(g, x, y, "#8cbc74", 1, 1); }
+    for (let i = 0; i < 26; i++) {
+      const tx = r() * W, ty = hill(tx) + 1, s = 2 + (r() * 3 | 0);
+      px(g, tx, ty - s - 1, "#4d7d3e", 1, s + 1);
+      for (let dy = -s; dy <= s; dy++)
+        for (let dx = -s; dx <= s; dx++)
+          if (dx * dx + dy * dy <= s * s) px(g, tx + dx, ty - s * 2 + dy, dx + dy < 0 ? "#5d9448" : "#3f6f33");
+    }
+    for (let x = 0; x < W; x++) px(g, x, HORIZON - 2 - 2 * Math.sin(x * .04), "#62a04f", 1, H);
+    // lawn
+    for (let y = HORIZON; y < H; y++) {
+      const t = (y - HORIZON) / (H - HORIZON);
+      px(g, 0, y, mix("#6db554", "#3f8434", t), W, 1);
+    }
+    for (let i = 0; i < 1600; i++) {
+      const x = r() * W, y = HORIZON + r() * (H - HORIZON);
+      px(g, x, y, r() > .5 ? "#7cc35f" : "#3c7a30");
+    }
+    // a dark hedge behind the beds: the flowers stand out against it
+    for (let x = 0; x < 386; x++) {
+      const top = BASE - 26 - Math.round(2 * Math.sin(x * .21) + 1.5 * Math.sin(x * .57 + 1));
+      for (let y = top; y < BASE; y++) {
+        const n = (Math.sin(x * 1.31 + y * .73) + Math.sin(x * .37 - y * 1.9)) * .5;
+        const c = y === top ? "#3f7a34" : (n > .55 ? "#2f6428" : (n < -.6 ? "#1d4219" : "#26521f"));
+        px(g, x, y, c);
+      }
+    }
+    for (let i = 0; i < 90; i++) px(g, r() * 386, BASE - 24 + r() * 22, r() > .5 ? "#3c7a32" : "#183815");
+    // gravel path
+    for (let x = 0; x < W; x++) {
+      const y0 = PATH_Y + Math.round(Math.sin(x * .03) * 1.5);
+      px(g, x, y0, "#b99f74", 1, 12); px(g, x, y0, "#d8c49a", 1, 1);
+    }
+    for (let i = 0; i < 260; i++) px(g, r() * W, PATH_Y + 2 + r() * 9, r() > .5 ? "#e8d8b0" : "#9a8158");
+    // pond basin with stones
+    const { x0, x1, y0, y1 } = POND, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2, ry = (y1 - y0) / 2;
+    for (let y = y0 - 2; y <= y1 + 2; y++)
+      for (let x = x0 - 3; x <= x1 + 3; x++) {
+        const e = ((x - cx) / (rx + 3)) ** 2 + ((y - cy) / (ry + 2)) ** 2;
+        if (e > 1) continue;
+        if (e > .78) {
+          const s = (Math.sin(x * 1.7) + Math.cos(y * 2.3)) > .4;
+          px(g, x, y, s ? "#c8c3b4" : (y < cy ? "#a8a394" : "#7f7a6c"));
+        } else px(g, x, y, mix("#5a4632", "#3d2f22", (y - y0) / (y1 - y0)));
+      }
+    sceneCache = c;
+    return c;
+  }
+
+  let bedCache = null, bedKey = "";
+  function bedLayer() {
+    const key = bedBoxes.map((b) => b.b.project + b.x0 + "-" + b.x1).join("|");
+    if (bedCache && key === bedKey) return bedCache;
+    bedKey = key;
+    const c = canvas(W, H), g = c.getContext("2d");
+    for (const bb of bedBoxes) {
+      const { x0, x1 } = bb, w = x1 - x0;
+      px(g, x0, BASE - 2, "#4a301b", w, 3);                                 // soil
+      for (let x = x0 + 1; x < x1 - 1; x += 2) px(g, x, BASE - 2 - (x % 3 === 0 ? 1 : 0), "#5e3d22");
+      px(g, x0 - 1, BASE, "#7a4f2b", w + 2, BOX_H);                         // planter box
+      px(g, x0 - 1, BASE, "#a8743f", w + 2, 1);
+      px(g, x0 - 1, BASE + 5, "#5e3a1e", w + 2, 1);
+      px(g, x0 - 1, BASE + BOX_H - 1, "#4a2d16", w + 2, 1);
+      px(g, x0 - 1, BASE, "#5e3a1e", 1, BOX_H); px(g, x1, BASE, "#5e3a1e", 1, BOX_H);
+      for (let x = x0 + 3; x < x1 - 2; x += 9) px(g, x, BASE + 2, "#8d5c32", 3, 1);
+      // name plaque
+      let name = bb.b.project.toUpperCase();
+      const room = Math.max(3, Math.floor((w - 6) / 4));
+      if (name.length > room) name = name.slice(0, Math.max(1, room - 1)) + ".";
+      const tw = textWidth(name), pxl = Math.round(x0 + (w - tw) / 2) - 2;
+      px(g, pxl, BASE + 3, "#3b2412", tw + 4, 9);
+      px(g, pxl + 1, BASE + 4, "#e9d6a8", tw + 2, 7);
+      text(g, name, pxl + 2, BASE + 5, "#3b2412");
+      bb.plaque = { x0: pxl, y0: BASE + 3, x1: pxl + tw + 4, y1: BASE + 12 };
+    }
+    bedCache = c;
+    return c;
+  }
+
+  const cloudSprites = new Map();
+  function cloudSprite(i, tone) {
+    const key = i + ":" + tone;
+    if (cloudSprites.has(key)) return cloudSprites.get(key);
+    const r = prng(900 + i);
+    const w = 44 + (r() * 46 | 0), h = 26;
+    const c = canvas(w, h), g = c.getContext("2d");
+    const blobs = [];
+    for (let k = 0; k < 7; k++) blobs.push([6 + r() * (w - 12), 14 + r() * 4, 5 + r() * 8]);
+    const [hi, mid, lo] = tone;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        let inside = false, top = false;
+        for (const [bx, by, br] of blobs) {
+          const d = (x - bx) ** 2 + (y - by) ** 2;
+          if (d <= br * br) { inside = true; if (d <= (br - 2) ** 2 && y < by - br * .3) top = true; }
+        }
+        if (!inside || y > 21) continue;
+        px(g, x, y, y > 18 ? lo : (top ? hi : mid));
+      }
+    cloudSprites.set(key, c);
+    return c;
+  }
+
+  // ================================================================== sky
+  function drawStars(t, dark) {
+    if (dark < .05) return;
+    const r = prng(7);
+    for (let i = 0; i < 110; i++) {
+      const x = r() * W, y = r() * (HORIZON - 30), f = r();
+      ctx.globalAlpha = dark * (.5 + .5 * Math.sin(t * (1 + f * 2) + f * 40)) * (f > .8 ? 1 : .65);
+      px(ctx, x, y, f > .92 ? "#ffe9a8" : "#ffffff", f > .97 ? 2 : 1, 1);
+    }
+    ctx.globalAlpha = 1;
+    // a rare shooting star
+    const cycle = t % 23;
+    if (dark > .7 && cycle < 1.2 && !reduced) {
+      const sr = prng(Math.floor(t / 23)), sx = 60 + sr() * 300, sy = 10 + sr() * 50, k = cycle / 1.2;
+      for (let j = 0; j < 10; j++) {
+        ctx.globalAlpha = (1 - j / 10) * (1 - k);
+        px(ctx, sx + k * 60 - j * 2, sy + k * 20 - j * .7, "#ffffff");
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function disc(g, cx, cy, r, color) {
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++)
+        if (dx * dx + dy * dy <= r * r + r * .8) px(g, cx + dx, cy + dy, color(dx, dy, r));
+  }
+
+  function drawSunMoon(a) {
+    const out = {};
+    const over = G ? ({ cloudy: .25, rainy: .6, stormy: .8 }[G.weather] || 0) : 0;
+    ctx.globalAlpha = 1 - over * .85;
+    if (a.sun.el > -4) {
+      const s = skyPos(a.sun.ha, a.sun.el), low = a.sun.el < 8;
+      for (const [rr, al] of [[22, .08], [15, .12], [10, .18]]) {
+        ctx.fillStyle = low ? `rgba(255,170,90,${al})` : `rgba(255,240,170,${al})`;
+        ctx.beginPath(); ctx.arc(Math.round(s.x), Math.round(s.y), rr, 0, Math.PI * 2); ctx.fill();
+      }
+      disc(ctx, Math.round(s.x), Math.round(s.y), 7, (dx, dy) => low ? (dx + dy < -3 ? "#ffd39a" : "#ffa04a") : (dx + dy < -3 ? "#ffffff" : "#fff3b0"));
+      out.sun = { x0: s.x - 9, y0: s.y - 9, x1: s.x + 9, y1: s.y + 9 };
+    }
+    if (a.moon.el > -3 && a.sun.el < 6) {
+      const m = skyPos(a.moon.ha, a.moon.el), f = a.moon.phase;
+      ctx.fillStyle = "rgba(220,230,255,.07)";
+      ctx.beginPath(); ctx.arc(Math.round(m.x), Math.round(m.y), 14, 0, Math.PI * 2); ctx.fill();
+      disc(ctx, Math.round(m.x), Math.round(m.y), 6, (dx, dy, r) => {
+        const xn = dx / Math.sqrt(Math.max(.01, r * r - dy * dy + r * .8));
+        const lit = f < .5 ? xn > Math.cos(2 * Math.PI * f) : xn < -Math.cos(2 * Math.PI * f);
+        if (!lit) return "#1d2443";
+        return ((dx * 7 + dy * 3) % 9 === 0 || (dx === 2 && dy === -1)) ? "#cfcab8" : "#f3f0e2";
+      });
+      out.moon = { x0: m.x - 8, y0: m.y - 8, x1: m.x + 8, y1: m.y + 8 };
+    }
+    ctx.globalAlpha = 1;
+    return out;
+  }
+
+  function drawClouds(t, wind, dark) {
+    const wx = G ? G.weather : "unknown";
+    const n = { sunny: 1, breezy: 3, cloudy: 6, rainy: 8, stormy: 10 }[wx] || 0;
+    const grey = { rainy: .5, stormy: .75 }[wx] || (wx === "cloudy" ? .15 : 0);
+    const night = Math.round(clamp(dark, 0, 1) * 4) / 4;
+    const tone = [mix(mix("#ffffff", "#7d8494", grey), "#2a3150", night * .8),
+      mix(mix("#eef1f5", "#646b7a", grey), "#222842", night * .8),
+      mix(mix("#c9d0db", "#474d5c", grey), "#1a1f36", night * .8)];
+    const r = prng(11);
+    for (let i = 0; i < n; i++) {
+      const sp = cloudSprite(i, tone);
+      const speed = 2 + r() * 2 + wind * 10, y = 6 + r() * 70;
+      const x = ((r() * (W + 120) + t * speed) % (W + 120)) - 100;
+      ctx.drawImage(sp, Math.round(x), Math.round(y));
+    }
+  }
+
+  // ================================================================== plants
+  function petals(p, status) {
+    const pal = PETALS[(p.seed >>> 3) % PETALS.length];
+    if (status === "sick") return pal.map((c) => mix(c, SICK, .62));
+    if (status === "wilted") return ["#9a7148", "#7b5531", "#553820"];
+    if (status === "dormant") return ["#c3cfae", "#9fb08a", "#76875f"];
+    return pal;
+  }
+
+  function leaf(g, x, y, side, len, light, dark) {
+    for (let j = 0; j < len; j++) {
+      const yy = y - Math.floor(j * .6);
+      const thick = Math.max(1, Math.round(Math.sin(Math.PI * (j + .5) / len) * (len > 5 ? 2.6 : 1.8)));
+      for (let k = 0; k < thick; k++) px(g, x + side * (1 + j), yy - k, k === thick - 1 ? light : dark);
+      if (j > 1 && j < len - 1) px(g, x + side * (1 + j), yy + 1 - (j % 2), mix(dark, "#1f3f1f", .35));
+    }
+  }
+
+  const TULIP = [".a..b..a.", ".aa.b.ab.", "aaa.bbabb", "aaaabbbbb", "aaaabbbbc", "aaaabbbcc", ".aaabbcc.", "..abbcc..", "...bcc..."];
+  const TULIP_M = [".a.a.a.", "aa.ab.b", "aaaabbb", "aaaabbc", "aaabbcc", ".abbcc.", "..bcc.."];
+  const TULIP_S = [".a.b.", "aaabb", "aabbc", ".bbc."];
+  const ROSE = ["...aab...", "..abbab..", ".abcccbb.", "abccaacbb", "abcabccbb", ".bccbcbb.", ".bbcccbc.", "..bbbbc..", "...ccc..."];
+  const ROSE_M = ["..aab..", ".abaab.", "abccbab", "abcacbb", ".bbcab.", ".bbbbc.", "..ccc.."];
+  const ROSE_S = [".ab.", "abcb", "bccb", ".bb."];
+  function sprite(g, rows, x, y, pal) {
+    const map = { a: pal[0], b: pal[1], c: pal[2] };
+    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (map[row[i]]) px(g, x + i, y + j, map[row[i]]); });
+  }
+
+  function flowerHead(g, kind, x, y, s, pal, status, t, seedv) {
+    // returns the top y of the head (for markers)
+    const open = status === "blooming" || status === "sick";
+    if (!open) {                                               // closed or half-open bud
+      const half = status === "starting", dormant = status === "dormant";
+      px(g, x - 2, y - 2, "#3f8f3a", 5, 2); px(g, x - 2, y - 3, "#56a84a"); px(g, x + 2, y - 3, "#56a84a");
+      const bw = half ? 5 : 3, bh = half ? 5 : (dormant ? 3 : 5);
+      px(g, x - (bw >> 1), y - 2 - bh, pal[1], bw, bh);
+      px(g, x - (bw >> 1), y - 2 - bh, pal[0], 1, bh - 1);
+      px(g, x, y - 3 - bh, pal[0]);
+      if (half) { px(g, x - 3, y - 6, pal[1]); px(g, x + 3, y - 6, pal[1]); }
+      px(g, x - 1, y - 3, "#56a84a", 3, 1);
+      return y - 4 - bh;
+    }
+    if (kind === "tulip") {
+      const rows = s > 4 ? TULIP : (s > 2 ? TULIP_M : TULIP_S), w = rows[0].length;
+      sprite(g, rows, x - (w >> 1), y - rows.length, pal);
+      return y - rows.length - 1;
+    }
+    if (kind === "rose") {
+      const rows = s > 4 ? ROSE : (s > 2 ? ROSE_M : ROSE_S), w = rows[0].length;
+      sprite(g, rows, x - (w >> 1), y - rows.length + 1, pal);
+      px(g, x - 2, y + 1, "#3f8f3a", 2, 1); px(g, x + 1, y + 1, "#3f8f3a", 2, 1);
+      return y - rows.length;
+    }
+    // daisy and sunflower: radial petals around a centre
+    const big = kind === "sunflower";
+    const r = big ? s + 3 : s;
+    const cy = y - r;
+    const centre = big ? ["#7a4a22", "#4a2a12"] : ["#ffe066", "#d49a1e"];
+    const pet = big && status !== "sick" ? ["#fff07a", "#ffd23f", "#d9a21a"] : pal;
+    const count = big ? 14 : 8;
+    for (let dy = -r - 1; dy <= r + 1; dy++)
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > r + .5) continue;
+        const inner = r * (big ? .52 : .38);
+        if (d <= inner) {
+          const dots = big && ((dx * 3 + dy * 5) & 3) === 0;
+          px(g, x + dx, cy + dy, dots ? "#2e1a0a" : (dx + dy < 0 ? centre[0] : centre[1]));
+          continue;
+        }
+        const ang = Math.atan2(dy, dx);
+        if (Math.cos(ang * count) < -.25 && d > inner + 1) continue;        // gaps between petals
+        const tone = dx + dy < -1 ? pet[0] : (dx + dy > 2 ? pet[2] : pet[1]);
+        px(g, x + dx, cy + dy, tone);
+      }
+    if (status === "sick") { px(g, x + 1, cy + r - 1, "#6a5f45"); px(g, x - r + 1, cy, "#6a5f45"); }
+    if (status === "blooming" && !reduced && Math.sin(t * 1.3 + seedv) > .96) px(g, x + r + 1, cy - r - 1, "#ffffff");
+    return cy - r - 2;
+  }
+
+  function drawPlant(g, P, t, wind) {
+    const p = P.p, st = p.status, r = prng(p.seed);
+    const kind = SPECIES[p.seed % SPECIES.length];
+    const pal = petals(p, st);
+    const grow = clamp(p.growth == null ? 1 : p.growth, 0, 1);
+    let h = Math.round((12 + grow * 34) * (.85 + r() * .3));
+    if (kind === "bush") h = Math.round(h * .5);
+    if (kind === "cactus") h = Math.round(h * .55);
+    if (st === "dormant") h = Math.max(7, Math.round(h * .4));
+    const wilted = st === "wilted", sick = st === "sick";
+    const stemC = wilted ? ["#8a6a40", "#6b4a2a"] : (st === "dormant" ? ["#8fa678", "#6f8a5c"] : (sick ? ["#8f9a48", "#6f7a34"] : ["#4f9a3f", "#2d6a2f"]));
+    const leafC = wilted ? ["#a07a48", "#7a5530"] : (sick ? ["#bdb055", "#8f8633"] : (st === "dormant" ? ["#a9bd92", "#7f9868"] : ["#6cc24f", "#368a35"]));
+    const phase = (p.seed % 628) / 100;
+    const sway = reduced ? 0 : Math.sin(t * (1.1 + wind * 2.4) + phase) * (.6 + wind * 2.4);
+    const x0 = P.x, pts = [];
+    for (let i = 0; i <= h; i++) {
+      const k = i / h;
+      let dx = sway * k * k, dy = 0;
+      if (wilted && k > .4) { const q = (k - .4) * h; dx += q * .85; dy = q ** 1.35 * .3; }
+      if (sick && k > .65) dx += (k - .65) * h * .35;
+      pts.push([x0 + dx, BASE - 2 - i + dy]);
+    }
+    const top = pts[pts.length - 1];
+    let headTop = top[1];
+
+    if (kind === "bush") {
+      const rx = Math.round(5 + grow * 9 * (st === "dormant" ? .5 : 1)), ry = Math.round(rx * .78);
+      const cx = Math.round(x0 + sway * .6), cy = BASE - 2 - ry;
+      for (let dy = -ry; dy <= ry; dy++)
+        for (let dx = -rx; dx <= rx; dx++) {
+          if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1) continue;
+          if (wilted && ((dx * 7 + dy * 3) & 3) === 0) continue;
+          const shade = dx + dy * 1.3 < -rx * .4 ? 0 : (dx + dy > rx * .5 ? 2 : 1);
+          const dither = ((dx + dy) & 1) && shade === 1 && ((dx * 3 + dy) % 5 === 0);
+          px(g, cx + dx, cy + dy, dither ? leafC[0] : [leafC[0], leafC[1], mix(leafC[1], "#1f3f1f", .4)][shade]);
+        }
+      const rr = prng(p.seed ^ 77), n = 3 + Math.round(grow * 6);
+      for (let i = 0; i < n; i++) {
+        const bx = cx + Math.round((rr() - .5) * rx * 1.6), by = cy + Math.round((rr() - .6) * ry * 1.4);
+        if (st === "blooming") { px(g, bx, by, pal[1], 2, 2); px(g, bx, by, pal[0]); }
+        else if (st === "green" || st === "starting") px(g, bx, by, "#a8d66a");
+        else if (sick) px(g, bx, by, "#8a7a3a");
+      }
+      headTop = cy - ry - 1;
+      return hit(P, cx - rx - 1, headTop, cx + rx + 1, BASE, headTop, kind);
+    }
+
+    if (kind === "cactus") {
+      const body = wilted ? ["#a99a62", "#8d7a4c", "#6b5a34"] : (sick ? ["#a6b07a", "#8a955c", "#6a7442"] : ["#6fc28a", "#3c9a5f", "#24703f"]);
+      for (const [sx, sy] of pts) { px(g, sx - 2, sy, body[2]); px(g, sx - 1, sy, body[1]); px(g, sx, sy, body[0]); px(g, sx + 1, sy, body[1]); px(g, sx + 2, sy, body[2]); }
+      px(g, top[0] - 1, top[1] - 1, body[1], 3, 1);
+      if (h > 14) {
+        const a = pts[Math.round(h * .45)], b = pts[Math.round(h * .62)];
+        px(g, a[0] - 6, a[1], body[1], 4, 2); px(g, a[0] - 6, a[1] - 5, body[0], 2, 5);
+        px(g, b[0] + 3, b[1], body[1], 4, 2); px(g, b[0] + 5, b[1] - 5, body[0], 2, 5);
+      }
+      for (let i = 2; i < h; i += 3) { px(g, pts[i][0] - 3, pts[i][1], "#e8f0d0"); px(g, pts[i][0] + 3, pts[i][1] - 1, "#e8f0d0"); }
+      if (st === "blooming") { px(g, top[0] - 2, top[1] - 3, pal[1], 5, 2); px(g, top[0] - 1, top[1] - 4, pal[0], 3, 1); px(g, top[0], top[1] - 3, "#ffe066"); headTop = top[1] - 5; }
+      else if (st === "green" || st === "starting") { px(g, top[0], top[1] - 2, "#f7c6d9", 1, 1); headTop = top[1] - 3; }
+      return hit(P, top[0] - 8, headTop - 1, top[0] + 8, BASE, headTop, kind);
+    }
+
+    // stem, two pixels wide when tall
+    const thick = h > 20;
+    for (const [sx, sy] of pts) { px(g, sx, sy, stemC[1]); if (thick) px(g, sx + 1, sy, stemC[0]); }
+    // leaves, bigger at the bottom
+    const lastLeaf = kind === "lavender" ? .55 : .78;
+    if (kind !== "lavender" || h > 10) {                         // basal rosette
+      const n = st === "dormant" ? 2 : 4;
+      for (let k = 0; k < n; k++) {
+        const side = k % 2 ? 1 : -1, len = Math.round((4 + grow * 5) * (k < 2 ? 1 : .7));
+        leaf(g, x0 + (side > 0 ? 1 : 0), BASE - 3 - (k >> 1) * 2, side, len, leafC[0], leafC[1]);
+      }
+    }
+    for (let i = 7, k = 0; i < h * lastLeaf; i += 6 + (k % 3), k++) {
+      const [sx, sy] = pts[i], side = k % 2 ? 1 : -1;
+      const len = Math.max(3, Math.round((5 + grow * 4) * (1 - i / h * .5)));
+      leaf(g, sx + (side > 0 && thick ? 1 : 0), sy, side, len, leafC[0], leafC[1]);
+    }
+    if (kind === "lavender") {
+      const from = Math.round(h * .62), lav = st === "blooming" ? ["#b48de8", "#8a5fd0"] : (sick ? [mix("#b48de8", SICK, .6), mix("#8a5fd0", SICK, .6)] : (wilted ? ["#8a6a48", "#6b4a2a"] : ["#8fbf6a", "#6a9a4a"]));
+      for (let i = from; i <= h; i += 2) {
+        const [sx, sy] = pts[i], w = i > h - 3 ? 0 : 1;
+        px(g, sx - w, sy, lav[1], 1 + w, 1); px(g, sx + 1, sy, lav[0], 1 + w, 1); px(g, sx, sy - 1, lav[0], 2, 1);
+      }
+      headTop = top[1] - 3;
+      return hit(P, Math.min(x0, top[0]) - 6, headTop, Math.max(x0, top[0]) + 6, BASE, headTop, kind);
+    }
+    const size = grow < .15 ? 2 : (grow < .45 ? 4 : 5);
+    if (wilted) {                                               // hanging dead head, petals on the soil
+      px(g, top[0] - 1, top[1], pal[2], 3, 3); px(g, top[0], top[1] + 3, pal[1], 1, 2);
+      px(g, x0 + 5, BASE - 3, pal[1]); px(g, x0 + 7, BASE - 2, pal[0]); px(g, x0 - 4, BASE - 3, pal[1]);
+      headTop = Math.min(...pts.map((q) => q[1])) - 1;
+    } else {
+      headTop = flowerHead(g, kind, Math.round(top[0]), Math.round(top[1]), size, pal, st, t, phase);
+    }
+    const xs = pts.map((q) => q[0]);
+    return hit(P, Math.min(...xs) - 6, headTop, Math.max(...xs) + 6, BASE, headTop, kind);
+  }
+
+  function hit(P, x0, y0, x1, y1, headTop, kind) {
+    P.box = { x0, y0, x1, y1 };
+    P.headTop = headTop;
+    P.kind = kind;
+    hits.push({ kind: "plant", ref: P, x0, y0, x1, y1, z: 3 });
+  }
+
+  function drawMarker(g, P, t) {
+    const st = P.p.status, x = Math.round((P.box.x0 + P.box.x1) / 2), bob = reduced ? 0 : Math.round(Math.sin(t * 3 + P.x) * 1);
+    const y = Math.round(P.headTop) - 8 + bob;
+    if (st === "sick") {                                        // yellow warning triangle
+      const rows = ["...k...", "..kyk..", "..kyk..", ".kykyk.", ".kyyyk.", "kykkkyk", "kkkkkkk"];
+      rows.forEach((row, j) => { for (let i = 0; i < 7; i++) if (row[i] !== ".") px(g, x - 3 + i, y + j - 2, row[i] === "k" ? "#3a2a00" : "#ffcf33"); });
+      px(g, x, y, "#3a2a00", 1, 2); px(g, x, y + 3, "#3a2a00");
+    } else if (st === "wilted") {                               // red circle with a cross
+      disc(g, x, y + 1, 3, () => "#d93a2f");
+      for (let k = -1; k <= 1; k++) { px(g, x + k, y + 1 + k, "#ffffff"); px(g, x + k, y + 1 - k, "#ffffff"); }
+    } else if (st === "dormant") {                              // floating z
+      const k = reduced ? 0 : (t * .6 + P.x * .01) % 1;
+      g.globalAlpha = 1 - k * .7;
+      text(g, "Z", x + 1 + Math.round(k * 3), y + 2 - Math.round(k * 6), "#cfe6ff");
+      g.globalAlpha = 1;
+    } else if (st === "starting") {
+      for (let i = 0; i < 3; i++) if (Math.floor(t * 3) % 4 > i || reduced) px(g, x - 3 + i * 3, y + 3, "#9ad0ff", 2, 2);
+    }
+  }
+
+  function drawHighlight(g, box) {
+    const { x0, y0, x1, y1 } = box, c = "#ffffff", L = 3;
+    for (const [x, y, dx, dy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+      px(g, x, y, c, 1, 1);
+      for (let i = 1; i < L; i++) { px(g, x + dx * i, y, c); px(g, x, y + dy * i, c); }
+    }
+  }
+
+  // ================================================================== pond, sign, weeds, snails
+  function drawPond(g, t, wind, sky) {
+    const disk = G && G.host ? G.host.disk : null;
+    const { x0, x1, y0, y1 } = POND, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 - 1, ry = (y1 - y0) / 2 - 1;
+    hits.push({ kind: "pond", x0: x0 - 3, y0: y0 - 3, x1: x1 + 3, y1: y1 + 3, z: 2 });
+    if (disk == null) return;
+    const level = y1 - 3 - (y1 - y0 - 6) * clamp(disk / 100, 0, 1);
+    const surface = Math.ceil(level);
+    const rain = G.weather === "rainy" || G.weather === "stormy";
+    for (let y = surface; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 > 1) continue;
+        const depth = (y - surface) / (y1 - surface + 1);
+        let c = depth < .12 ? mix(sky, "#5fb0de", .5) : mix("#3f8fc4", "#1f5a85", depth);
+        const tick = reduced ? 0 : Math.floor(t * (1 + wind * 2));
+        if (((x + tick) % 17 < 3) && ((y * 7 + Math.floor(x / 17) * 5 + tick) % 11 === 0)) c = "#bfe4f5";
+        px(g, x, y, c);
+      }
+    // edges of the surface
+    for (let x = x0; x <= x1; x++) if (((x - cx) / rx) ** 2 + ((surface - cy) / ry) ** 2 <= 1) px(g, x, surface, "#d6eef8");
+    // rain rings
+    if (rain && !reduced) {
+      const rr = prng(Math.floor(t * 4));
+      for (let i = 0; i < 4; i++) {
+        const rxx = x0 + 10 + rr() * (x1 - x0 - 20), ryy = surface + 3 + rr() * Math.max(1, y1 - surface - 8), k = (t * 4) % 1;
+        const s = 1 + Math.round(k * 3);
+        g.globalAlpha = 1 - k;
+        px(g, rxx - s, ryy, "#d6eef8", s * 2 + 1, 1);
+        g.globalAlpha = 1;
+      }
+    }
+    // lily pads, a flower and the frog ride the surface
+    const ly = Math.max(surface, y0 + 5);
+    if (ly < y1 - 3) {
+      px(g, cx - 18, ly, "#3f9a48", 8, 2); px(g, cx - 17, ly - 1, "#5cb85c", 5, 1); px(g, cx - 14, ly, "#2a6f9e");
+      px(g, cx + 4, ly + 2, "#3f9a48", 7, 2); px(g, cx + 5, ly + 1, "#5cb85c", 5, 1);
+      px(g, cx - 15, ly - 2, "#ffb3d1", 3, 1); px(g, cx - 14, ly - 3, "#ff70a6");
+      const fx = cx + 5, fy = ly - 3, blink = Math.floor(t * 1.3) % 9 === 0;
+      px(g, fx, fy, "#4caf50", 5, 3); px(g, fx + 1, fy + 1, "#8bd17c", 3, 1);
+      px(g, fx, fy - 1, blink ? "#4caf50" : "#111111"); px(g, fx + 4, fy - 1, blink ? "#4caf50" : "#111111");
+      px(g, fx - 1, fy - 1, "#4caf50"); px(g, fx + 5, fy - 1, "#4caf50");
+    }
+    // cattails on the left bank
+    for (let i = 0; i < 3; i++) {
+      const bx = x0 + 2 + i * 3, sw = reduced ? 0 : Math.sin(t * 1.4 + i) * (.5 + wind);
+      for (let k = 0; k < 16 + i * 3; k++) px(g, bx + sw * k / 16, y0 + 10 - k, "#5c8a3a");
+      px(g, bx - 1 + sw, y0 - 6 - i * 3, "#6b4a2c", 2, 4);
+    }
+    if (disk >= 80) {                                          // overflowing
+      for (let i = 0; i < 6; i++) {
+        const k = reduced ? 0 : ((t * .8 + i / 6) % 1);
+        px(g, x0 - 2 - k * 12, y1 - 6 + i + k * 4, "#5fb0de", 2, 1);
+        px(g, x1 + 1 + k * 4, y0 + 8 + i * 4, "#5fb0de", 1, 2);
+      }
+      px(g, x0 - 22, y1 + 2, "#5fb0de", 14, 2); px(g, x0 - 20, y1 + 1, "#a8d8f0", 8, 1);
+    }
+    return level;
+  }
+
+  function drawSign(g) {
+    const u = G && G.updates;
+    if (!u || !u.reboot_required) return;
+    const x = SIGN_X, y = BASE - 40;
+    px(g, x + 4, y + 18, "#5e3a1e", 2, 26); px(g, x + 28, y + 18, "#5e3a1e", 2, 26);
+    px(g, x - 1, y - 1, "#4a2d16", 36, 21);
+    px(g, x, y, "#d9b47c", 34, 19);
+    for (let i = 0; i < 4; i++) px(g, x + 1, y + 4 + i * 4, "#c9a26a", 32, 1);
+    px(g, x + 1, y + 1, "#4a2d16"); px(g, x + 32, y + 1, "#4a2d16");
+    text(g, "REBOOT", x + 5, y + 3, "#8a1f12");
+    const days = u.reboot_days == null ? "NEEDED" : (u.reboot_days_capped ? "30+ DAYS" : `${u.reboot_days} DAY${u.reboot_days === 1 ? "" : "S"}`);
+    text(g, days, x + Math.round((34 - textWidth(days)) / 2), y + 11, "#3b2412");
+    hits.push({ kind: "sign", x0: x - 1, y0: y - 1, x1: x + 35, y1: y + 44, z: 4 });
+  }
+
+  function drawWeeds(g, t, wind) {
+    const u = G && G.updates;
+    if (!u) return;
+    const r = prng(29), all = [];
+    for (let i = 0; i < u.weeds; i++) all.push(false);
+    for (let i = 0; i < u.thistles; i++) all.push(true);
+    all.forEach((thistle, i) => {
+      const x = 6 + r() * 370, y = BASE + BOX_H + 4 + r() * (PATH_Y - BASE - BOX_H - 6), h = 4 + (r() * 5 | 0);
+      const sw = reduced ? 0 : Math.sin(t * 2 + i) * (.4 + wind);
+      // jagged rosette
+      for (let k = -3; k <= 3; k++) px(g, x + k, y - (Math.abs(k) % 2), thistle ? "#4f6f3a" : "#2f6a24");
+      px(g, x - 2, y - 2, thistle ? "#5f7f48" : "#3f8a2c"); px(g, x + 2, y - 2, thistle ? "#5f7f48" : "#3f8a2c");
+      for (let k = 0; k < h; k++) px(g, x + sw * k / h, y - 1 - k, thistle ? "#5f7f48" : "#3f7a2a");
+      const hx = x + sw, hy = y - h - 2;
+      if (thistle) {
+        px(g, hx - 1, hy, "#9b59b6", 3, 2); px(g, hx, hy - 1, "#c38be0"); px(g, hx - 1, hy + 2, "#5f7f48", 3, 1);
+        px(g, hx - 2, hy + 1, "#c9d1a8"); px(g, hx + 2, hy + 1, "#c9d1a8");
+      } else if (i % 3 === 0) {
+        px(g, hx - 1, hy - 1, "#f4f4f0", 3, 3); px(g, hx, hy, "#d8d8d0");
+      } else {
+        px(g, hx - 1, hy, "#ffd23f", 3, 2); px(g, hx, hy - 1, "#ffe680");
+      }
+      hits.push({ kind: "weed", thistle, x0: x - 4, y0: hy - 2, x1: x + 4, y1: y + 1, z: 4 });
+    });
+  }
+
+  function drawSnails(g, t) {
+    const s = (G && G.snails) || [];
+    s.slice(0, 8).forEach((name, i) => {
+      const speed = 1.2 + (i % 3) * .4;
+      const x = Math.round(((t * speed + i * 67) % (W + 30)) - 15), y = PATH_Y + 8 - (i % 2) * 3;
+      for (let k = 1; k < 10; k++) { g.globalAlpha = .25 * (1 - k / 10); px(g, x - k * 2, y + 1, "#e8f4ff", 2, 1); }
+      g.globalAlpha = 1;
+      px(g, x, y, "#d8c08a", 9, 2); px(g, x + 8, y - 2, "#d8c08a", 1, 2); px(g, x + 6, y - 3, "#d8c08a", 1, 3);
+      px(g, x + 8, y - 3, "#3b2a18"); px(g, x + 6, y - 4, "#3b2a18");
+      px(g, x + 1, y - 5, "#a0522d", 5, 5); px(g, x + 2, y - 6, "#a0522d", 3, 1);
+      px(g, x + 2, y - 4, "#e0a060", 3, 3); px(g, x + 3, y - 3, "#a0522d");
+      hits.push({ kind: "snail", name, x0: x - 1, y0: y - 7, x1: x + 10, y1: y + 2, z: 6 });
+    });
+  }
+
+  // ================================================================== butterflies and fireflies
+  function drawFlyers(t, dark) {
+    const s = G && G.sites;
+    if (!s) return;
+    const up = s.list.filter((x) => x.up), down = s.list.filter((x) => !x.up);
+    up.forEach((site, i) => {
+      const r = prng(400 + i), fx = .11 + r() * .12, fy = .19 + r() * .15, ph = r() * 6;
+      const tt = reduced ? ph * 10 : t;
+      const x = 200 + Math.sin(tt * fx + ph) * 170 + Math.sin(tt * fx * 2.7) * 18;
+      const y = 140 + Math.sin(tt * fy + ph * 2) * 34 + Math.sin(tt * 1.7 + i) * 3;
+      if (dark > .55) {
+        const on = Math.sin(tt * 2.1 + ph * 3) > -.3 || reduced;
+        if (on) {
+          const X = Math.round(x), Y = Math.round(y);
+          ctx.fillStyle = "rgba(210,255,110,.12)"; ctx.fillRect(X - 5, Y - 3, 11, 7); ctx.fillRect(X - 3, Y - 5, 7, 11);
+          ctx.fillStyle = "rgba(220,255,130,.3)"; ctx.fillRect(X - 2, Y - 2, 5, 5);
+          ctx.fillStyle = "#f6ffb0"; ctx.fillRect(X - 1, Y - 1, 2, 2);
+        }
+      } else {
+        const pal = PETALS[(i * 3 + 1) % PETALS.length], open = reduced || Math.sin(t * 16 + i) > 0;
+        px(ctx, x, y - 1, "#2b2b2b", 1, 4);
+        if (open) {
+          px(ctx, x - 3, y - 2, pal[1], 3, 2); px(ctx, x + 1, y - 2, pal[1], 3, 2);
+          px(ctx, x - 2, y, pal[2], 2, 2); px(ctx, x + 1, y, pal[2], 2, 2);
+          px(ctx, x - 3, y - 2, pal[0]); px(ctx, x + 3, y - 2, pal[0]);
+        } else { px(ctx, x - 1, y - 2, pal[1], 1, 3); px(ctx, x + 1, y - 2, pal[1], 1, 3); }
+        px(ctx, x - 1, y - 3, "#2b2b2b"); px(ctx, x + 1, y - 3, "#2b2b2b");
+      }
+      hits.push({ kind: "site", site, x0: x - 5, y0: y - 5, x1: x + 5, y1: y + 4, z: 7 });
+    });
+    down.forEach((site, i) => {                                // fallen on the path
+      const x = 150 + i * 41, y = PATH_Y + 5;
+      px(ctx, x - 3, y, "#9a9a9a", 3, 2); px(ctx, x + 1, y, "#9a9a9a", 3, 2); px(ctx, x, y - 1, "#333333", 1, 3);
+      hits.push({ kind: "site", site, x0: x - 5, y0: y - 4, x1: x + 5, y1: y + 4, z: 7 });
+    });
+  }
+
+  // ================================================================== weather effects
+  function drawRain(t, wind) {
+    const n = G && G.weather === "stormy" ? 220 : (G && G.weather === "rainy" ? 130 : 0);
+    if (!n) return;
+    const r = prng(77), slant = .15 + wind * .45;
+    ctx.fillStyle = "rgba(200,220,255,.55)";
+    for (let i = 0; i < n; i++) {
+      const v = 120 + r() * 60, x0 = r() * (W + 60);
+      const y = reduced ? r() * H : (r() * H + t * v) % H;
+      const x = ((x0 - y * slant) % (W + 60) + W + 60) % (W + 60);
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 4);
+    }
+    if (reduced) return;
+    const s = prng(Math.floor(t * 6));
+    ctx.fillStyle = "rgba(220,235,255,.7)";
+    for (let i = 0; i < 18; i++) {
+      const x = s() * W, y = HORIZON + 10 + s() * (H - HORIZON - 12);
+      ctx.fillRect(Math.round(x) - 1, Math.round(y), 1, 1); ctx.fillRect(Math.round(x) + 1, Math.round(y), 1, 1); ctx.fillRect(Math.round(x), Math.round(y) - 1, 1, 1);
+    }
+  }
+
+  function drawLightning(t) {
+    if (!G || G.weather !== "stormy" || reduced) return;
+    if (lightning <= 0 && Math.random() < .005) lightning = 7;
+    if (lightning <= 0) return;
+    ctx.fillStyle = `rgba(255,255,255,${lightning / 16})`;
+    ctx.fillRect(0, 0, W, H);
+    if (lightning > 3) {
+      const r = prng(Math.floor(t)); let x = 60 + r() * 330, y = 0;
+      ctx.fillStyle = "#fffbe0";
+      while (y < HORIZON - 4) {
+        ctx.fillRect(Math.round(x), y, 2, 5);
+        if (r() < .18) { let bx = x, by = y; for (let k = 0; k < 5; k++) { bx += (r() - .3) * 6; by += 4; ctx.fillRect(Math.round(bx), by, 1, 4); } }
+        x += (r() - .5) * 8; y += 5;
+      }
+    }
+    lightning--;
+  }
+
+  function drawMist(t) {
+    const ram = G && G.host ? G.host.ram : null;
+    if (ram == null || ram < 75) return;
+    const k = clamp((ram - 75) / 25, 0, 1);
+    for (let band = 0; band < 3; band++) {
+      const y = HORIZON + 14 + band * 16, off = reduced ? 0 : (t * (2 + band)) % 160;
+      ctx.fillStyle = `rgba(232,238,244,${.07 + .12 * k})`;
+      for (let x = -160; x < W + 160; x += 80) {
+        ctx.beginPath(); ctx.ellipse(Math.round(x + off + band * 30), y, 46, 6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(Math.round(x + off + band * 30 + 20), y - 3, 26, 4, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  function drawGrass(g, t, wind) {
+    const r = prng(3);
+    for (let i = 0; i < 220; i++) {
+      const x = r() * W, y = HORIZON + 6 + r() * (H - HORIZON - 6), h = 2 + (r() * 3 | 0);
+      if (y > PATH_Y - 1 && y < PATH_Y + 13) continue;
+      if (x > POND.x0 - 4 && x < POND.x1 + 4 && y > POND.y0 - 3 && y < POND.y1 + 3) continue;
+      const bend = reduced ? 0 : Math.sin(t * (1.2 + wind * 3) + x * .07) * wind * 2;
+      for (let k = 0; k < h; k++) px(g, x + bend * (k / h), y - k, k === h - 1 ? "#8fd16a" : "#4b9140");
+    }
+  }
+
+  // ================================================================== frame
+  function frame(ms) {
+    const t = ms / 1000;
+    const a = astro(Date.now());
+    const host = G && G.host;
+    const wind = host ? clamp(Math.log10((host.net_bps || 0) + 1) / 7, 0, 1) : .1;
+    const sunEl = a.sun.el;
+    const dark = 1 - clamp((sunEl + 4) / 16, 0, 1);
+    hits = [];
+    // sky
+    const sky = skyLayer(a);
+    ctx.drawImage(sky, 0, 0);
+    drawStars(t, dark);
+    const lights = drawSunMoon(a);
+    drawClouds(t, wind, dark);
+    // world
+    wg.clearRect(0, 0, W, H);
+    wg.drawImage(sceneLayer(), 0, 0);
+    drawGrass(wg, t, wind);
+    const skyColor = (() => { const d = sky.getContext("2d").getImageData(W / 2, 4, 1, 1).data; return hex([d[0], d[1], d[2]]); })();
+    drawPond(wg, t, wind, skyColor);
+    wg.drawImage(bedLayer(), 0, 0);
+    for (const bb of bedBoxes) if (bb.plaque) hits.push({ kind: "bed", ref: bb, ...bb.plaque, z: 5 });
+    drawSign(wg);
+    for (const P of plants) drawPlant(wg, P, t, wind);
+    drawWeeds(wg, t, wind);
+    drawSnails(wg, t);
+    for (const P of plants) drawMarker(wg, P, t);
+    // ambient light: night blue, warm dusk, grey overcast
+    const over = G ? ({ cloudy: .08, rainy: .2, stormy: .32 }[G.weather] || 0) : 0;
+    wg.globalCompositeOperation = "source-atop";
+    if (dark > 0) {
+      wg.fillStyle = sunEl > -6 && sunEl < 6 ? `rgba(95,45,70,${.38 * dark})` : `rgba(6,12,40,${.56 * dark})`;
+      wg.fillRect(0, 0, W, H);
+    }
+    if (over) { wg.fillStyle = `rgba(55,65,85,${over})`; wg.fillRect(0, 0, W, H); }
+    if (!G || !G.available) { wg.fillStyle = "rgba(10,10,20,.6)"; wg.fillRect(0, 0, W, H); }
+    wg.globalCompositeOperation = "source-over";
+    // moonlight on the pond after the tint, so it stays bright
+    if (lights.moon && dark > .5 && G && G.host) {
+      const mx = clamp((lights.moon.x0 + lights.moon.x1) / 2, POND.x0 + 12, POND.x1 - 12);
+      for (let k = 0; k < 5; k++) { wg.globalAlpha = .5 - k * .08; px(wg, mx - 2 + (k % 2), POND.y1 - 14 + k * 2, "#e8eeff", 4 - (k % 2) * 2, 1); }
+      wg.globalAlpha = 1;
+    }
+    ctx.drawImage(world, 0, 0);
+    drawMist(t);
+    drawFlyers(t, dark);
+    drawRain(t, wind);
+    drawLightning(t);
+    // hover regions for the sky, the sun and the moon, the air
+    if (lights.sun) hits.push({ kind: "sun", ...lights.sun, z: 6 });
+    if (lights.moon) hits.push({ kind: "moon", ...lights.moon, z: 6 });
+    hits.push({ kind: "sky", x0: 0, y0: 0, x1: W, y1: HORIZON - 26, z: 0 });
+    hits.push({ kind: "air", x0: 0, y0: HORIZON - 26, x1: W, y1: H, z: 0 });
+    // hover
+    hovered = pointer ? pick(pointer.x, pointer.y) : null;
+    if (hovered && hovered.kind === "plant") drawHighlight(ctx, hovered.ref.box);
+    else if (hovered && ["bed", "sign", "snail", "site", "weed", "sun", "moon"].includes(hovered.kind)) drawHighlight(ctx, hovered);
+    showCard(hovered, a);
+  }
+
+  function pick(x, y) {
+    let best = null;
+    for (const h of hits) if (x >= h.x0 && x <= h.x1 && y >= h.y0 && y <= h.y1 && (!best || h.z >= best.z)) best = h;
+    return best;
+  }
+
+  // ================================================================== hover card
+  const TONE = { blooming: "ok", green: "ok", starting: "info", sick: "warn", wilted: "bad", dormant: "muted" };
+  const LABEL = { blooming: "Healthy", green: "Running", starting: "Starting", sick: "Unhealthy", wilted: "Stopped", dormant: "Dormant" };
+  let lastCardKey = "";
+
+  function cardContent(h, a) {
+    const host = G && G.host, u = G && G.updates;
+    switch (h.kind) {
+      case "plant": {
+        const p = h.ref.p;
+        const rows = [["Garden bed", p.project], ["Age", p.age_days == null ? "unknown" : `${fmtDays(p.age_days)} · ${Math.round((p.growth || 0) * 100)}% grown`]];
+        if (p.restarts) rows.push(["Restarts", String(p.restarts)]);
+        if (p.image) rows.push(["Image", p.image]);
+        if (p.status_text) rows.push(["Docker says", p.status_text]);
+        rows.push(["Drawn as", h.ref.kind]);
+        return { title: p.name, mono: true, pill: [LABEL[p.status], TONE[p.status]], note: p.meaning, rows };
+      }
+      case "bed": {
+        const b = h.ref.b, s = b.summary || {};
+        const rows = Object.keys(LABEL).filter((k) => s[k]).map((k) => [LABEL[k], String(s[k])]);
+        const bad = (s.sick || 0) + (s.wilted || 0);
+        return { title: b.project, sub: `Compose project · ${b.plants.length} container${b.plants.length === 1 ? "" : "s"}`, pill: bad ? [`${bad} need attention`, "warn"] : ["All fine", "ok"], rows };
+      }
+      case "pond":
+        if (!host) return { title: "Pond", note: "Disk usage is not available." };
+        return { title: "Pond = disk", pill: [fmtPct(host.disk) + " used", host.disk >= 90 ? "bad" : (host.disk >= 80 ? "warn" : "ok")],
+          rows: [["Free", fmtBytes(host.disk_free)], ["Size", fmtBytes(host.disk_total)]],
+          note: host.disk >= 80 ? "Over 80%: the pond is overflowing. Time to clean up images and caches." : "The water level follows the disk usage of /." };
+      case "sky": case "sun": case "moon": {
+        if (h.kind === "moon") {
+          const f = a.moon.phase, lit = Math.round((1 - Math.cos(2 * Math.PI * f)) / 2 * 100);
+          return { title: moonName(f), sub: "The real moon, for your location", rows: [["Illuminated", lit + "%"]] };
+        }
+        if (h.kind === "sun") {
+          const s = sunTimes();
+          return { title: "The sun", sub: "Real position for your location", rows: [["Elevation", `${Math.round(a.sun.el)}°`], ["Sunrise", fmtTime(s.rise)], ["Sunset", fmtTime(s.set)]] };
+        }
+        if (!host) return { title: "Sky", note: "CPU data is not available." };
+        return { title: "Sky = CPU", pill: [G.weather, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"], note: G.weather_text,
+          rows: [["CPU", fmtPct(host.cpu)], ["Load (1/5/15 min)", [host.load1, host.load5, host.load15].map((v) => v == null ? "—" : v.toFixed(2)).join(" / ")], ["Cores", String(host.cores)]] };
+      }
+      case "air":
+        if (!host) return { title: "Garden", note: "Host data is not available." };
+        return { title: "Air = memory and network", rows: [["Memory", `${fmtPct(host.ram)}${host.ram_total ? ` · ${fmtBytes(host.ram_used)} of ${fmtBytes(host.ram_total)}` : ""}`],
+          ...(host.swap != null ? [["Swap", fmtPct(host.swap)]] : []), ["Network", fmtRate(host.net_bps)], ...(host.uptime_s ? [["Uptime", fmtDays(host.uptime_s / 86400)]] : [])],
+        note: "Wind follows the network traffic; mist rises when memory goes above 75%." };
+      case "site": {
+        const s = h.site;
+        return { title: s.url.replace(/^https?:\/\//, "").replace(/\/$/, ""), sub: "Website check", pill: s.up ? ["Up", "ok"] : ["Down", "bad"],
+          rows: s.latency_ms != null ? [["Response time", `${s.latency_ms} ms`]] : [], note: s.up ? "A butterfly by day, a firefly by night." : "A grey butterfly on the path: the site does not answer." };
+      }
+      case "weed":
+        return { title: h.thistle ? "Thistle = security update" : "Weed = pending updates", pill: [`${u.pending} pending`, u.security ? "warn" : "info"],
+          rows: [["Security updates", String(u.security)], ["Drawn as", `${u.weeds} weed${u.weeds === 1 ? "" : "s"} (1 per ${4} updates) + ${u.thistles} thistle${u.thistles === 1 ? "" : "s"}`]] };
+      case "sign":
+        return { title: "Reboot required", pill: [u.reboot_days == null ? "pending" : (u.reboot_days_capped ? "30+ days" : `${u.reboot_days} days`), "warn"],
+          note: "Installed updates (often a new kernel) wait for a reboot. The sign goes away after it." };
+      case "snail":
+        return { title: h.name, mono: true, sub: "Snail = a container outside any project", note: "One-off containers, test runs and plain docker run." };
+      default:
+        return null;
+    }
+  }
+
+  function showCard(h, a) {
+    if (!h || !G) { if (!card.hidden) { card.hidden = true; lastCardKey = ""; } return; }
+    const c = cardContent(h, a);
+    if (!c) { card.hidden = true; return; }
+    const key = JSON.stringify(c);
+    if (key !== lastCardKey) {
+      lastCardKey = key;
+      card.replaceChildren();
+      const head = el("div", "tr-card-head");
+      head.append(el("strong", c.mono ? "tr-card-title tr-mono" : "tr-card-title", c.title));
+      if (c.pill) head.append(el("span", `tr-pill tr-${c.pill[1]}`, c.pill[0]));
+      card.append(head);
+      if (c.sub) card.append(el("div", "tr-card-sub", c.sub));
+      if (c.note) card.append(el("p", "tr-card-note", c.note));
+      if (c.rows && c.rows.length) {
+        const dl = el("dl", "tr-card-rows");
+        for (const [k, v] of c.rows) dl.append(el("dt", "", k), el("dd", "", v));
+        card.append(dl);
+      }
+    }
+    card.hidden = false;
+    const b = cv.getBoundingClientRect(), sx = b.width / W, sy = b.height / H;
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    let left = pointer.x * sx + 14, top = pointer.y * sy - ch - 12;
+    if (left + cw > b.width - 6) left = pointer.x * sx - cw - 14;
+    if (top < 6) top = pointer.y * sy + 18;
+    card.style.left = `${clamp(left, 6, Math.max(6, b.width - cw - 6))}px`;
+    card.style.top = `${clamp(top, 6, Math.max(6, b.height - ch - 6))}px`;
+  }
+
+  function where(ev) {
+    const b = cv.getBoundingClientRect();
+    return { x: (ev.clientX - b.left) * W / b.width, y: (ev.clientY - b.top) * H / b.height };
+  }
+  cv.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") { pointer = where(ev); if (reduced) frame(performance.now()); } });
+  cv.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !pinned) { pointer = null; card.hidden = true; } });
+  cv.addEventListener("pointerdown", (ev) => {
+    const p = where(ev);
+    if (pinned && pointer && Math.hypot(p.x - pointer.x, p.y - pointer.y) < 4) { pinned = false; pointer = null; card.hidden = true; return; }
+    pointer = p; pinned = ev.pointerType !== "mouse";
+    if (reduced) frame(performance.now());
+  });
+
+  // ================================================================== HUD
+  function tile(label, value, sub, pct, tone, hint) {
+    const d = el("div", `tr-tile tr-${tone || "muted"}`);
+    const top = el("div", "tr-tile-top");
+    top.append(el("span", "tr-tile-label", label), el("span", "tr-tile-hint", hint));
+    d.append(top, el("div", "tr-tile-value", value));
+    if (pct != null) {
+      const bar = el("div", "tr-bar"), fill = el("i");
+      fill.style.width = `${clamp(pct, 0, 100)}%`;
+      bar.append(fill); d.append(bar);
+    }
+    if (sub) d.append(el("div", "tr-tile-sub", sub));
+    return d;
+  }
+  const tone3 = (v, warn, bad) => v == null ? "muted" : (v >= bad ? "bad" : (v >= warn ? "warn" : "ok"));
+  function renderHud() {
+    hud.replaceChildren();
+    if (!G || !G.available) { hud.append(tile("Status", "No data", "the data source does not answer", null, "muted", "")); return; }
+    const h = G.host;
+    const icon = { sunny: "☀", breezy: "🌤", cloudy: "☁", rainy: "🌧", stormy: "⛈", unknown: "?" }[G.weather];
+    hud.append(tile("Weather", `${icon} ${G.weather[0].toUpperCase()}${G.weather.slice(1)}`, G.weather_text, null, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok", "sky"));
+    if (h) {
+      hud.append(tile("CPU", fmtPct(h.cpu), `${h.cores} core${h.cores === 1 ? "" : "s"}`, h.cpu, tone3(h.cpu, 50, 85), "clouds · rain"));
+      const lp = h.load1 != null ? h.load1 / h.cores * 100 : null;
+      hud.append(tile("Load", h.load1 == null ? "—" : h.load1.toFixed(2), `${h.cores} cores = 100%`, lp, tone3(lp, 100, 150), "storm"));
+      hud.append(tile("Memory", fmtPct(h.ram), h.ram_total ? `${fmtBytes(h.ram_used)} of ${fmtBytes(h.ram_total)}` : "", h.ram, tone3(h.ram, 75, 90), "mist"));
+      hud.append(tile("Disk", fmtPct(h.disk), h.disk_free != null ? `${fmtBytes(h.disk_free)} free of ${fmtBytes(h.disk_total)}` : "", h.disk, tone3(h.disk, 80, 90), "pond"));
+      hud.append(tile("Network", fmtRate(h.net_bps), "in + out", clamp(Math.log10((h.net_bps || 0) + 1) / 7 * 100, 0, 100), "info", "wind"));
+    }
+    if (G.sites) {
+      const s = G.sites;
+      hud.append(tile("Sites", `${s.up}/${s.total} up`, s.total - s.up ? `${s.total - s.up} down` : "all answering", s.total ? s.up / s.total * 100 : null, s.up < s.total ? "bad" : "ok", "butterflies"));
+    }
+    const plantsAll = (G.beds || []).flatMap((b) => b.plants);
+    if (G.beds) {
+      const bad = plantsAll.filter((p) => p.status === "sick" || p.status === "wilted").length;
+      hud.append(tile("Containers", `${plantsAll.length}`, bad ? `${bad} need attention` : `${plantsAll.filter((p) => p.status === "blooming").length} healthy`, null, bad ? "warn" : "ok", "plants"));
+    }
+    if (G.updates) {
+      const u = G.updates;
+      const sub = u.reboot_required ? `reboot needed${u.reboot_days != null ? ` · ${u.reboot_days_capped ? "30+" : u.reboot_days} d` : ""}` : `${u.security} security`;
+      hud.append(tile("Updates", `${u.pending}`, sub, null, u.security || u.reboot_required ? "warn" : (u.pending ? "info" : "ok"), "weeds"));
+    }
+  }
+
+  function renderCaption() {
+    if (!G || !G.available) { caption.textContent = "The data source does not answer: the garden is in the dark."; return; }
+    const d = new Date((G.generated_at || 0) * 1000);
+    caption.textContent = `Updated ${fmtTime(d)} · hover or tap anything`;
+  }
+
+  // ================================================================== data
+  async function load() {
+    if (stopped || document.hidden) return;
+    try {
+      const r = await fetch(root.dataset.stateUrl, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } });
+      const json = (r.headers.get("content-type") || "").includes("application/json");
+      if (r.status === 401 || r.status === 403 || !json) {
+        stopped = true;
+        alertBox.textContent = "Session expired: reload the page to wake the garden up.";
+        alertBox.hidden = false;
+        return;
+      }
+      if (!r.ok) throw new Error(String(r.status));
+      G = await r.json();
+      if (G.location && typeof G.location.lat === "number") { LAT = G.location.lat; LON = G.location.lon; }
+      layout(); renderHud(); renderCaption();
+      alertBox.hidden = true;
+      if (reduced) frame(performance.now());
+    } catch {
+      alertBox.textContent = "Refresh failed: retrying in a minute.";
+      alertBox.hidden = false;
+    }
+  }
+
+  async function loadDiary() {
+    const box = document.querySelector("[data-terrarium-diary]");
+    if (!box || !box.dataset.diaryUrl) return;
+    try {
+      const r = await fetch(box.dataset.diaryUrl, { credentials: "same-origin", cache: "no-store" });
+      if (!r.ok) return;
+      const pages = await r.json();
+      box.replaceChildren();
+      if (!pages.length) { box.append(el("li", "tr-diary-empty", "The first page will appear after the first night.")); return; }
+      for (const p of pages) {
+        const li = el("li", `tr-page tr-w-${p.weather}`);
+        const h = el("h3");
+        const time = el("time", "", p.title);
+        time.setAttribute("datetime", p.day);
+        h.append(time, el("span", "tr-page-weather", p.weather));
+        li.append(h, el("p", "", p.text));
+        box.append(li);
+      }
+    } catch { /* the diary is optional */ }
+  }
+
+  let last = 0;
+  function loop(ms) {
+    if (ms - last >= FPS_MS) { last = ms; frame(ms); }
+    requestAnimationFrame(loop);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+  load(); loadDiary();
+  setInterval(load, 60000);
+  if (reduced) { frame(0); setInterval(() => frame(performance.now()), 60000); }
+  else requestAnimationFrame(loop);
+})();
