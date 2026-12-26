@@ -120,6 +120,18 @@
     const mha = norm(ha - phase * 360);
     return { sun: { ha, el: elev(ha) }, moon: { ha: mha, el: elev(mha), phase } };
   }
+  // the name of the weather follows the real sun: "sunny" only while the sun is up
+  function skyLook(wx, el) {
+    const phase = el > 6 ? "day" : (el > -6 ? "twilight" : "night");
+    const cap = (t) => t[0].toUpperCase() + t.slice(1);
+    if (wx === "sunny") {
+      const name = phase === "day" ? "sunny" : (phase === "twilight" ? "clear sky" : "clear night");
+      return { name, label: cap(name), icon: { day: "☀", twilight: "🌇", night: "🌙" }[phase] };
+    }
+    if (wx === "breezy" && phase !== "day") return { name: "breezy", label: "Breezy", icon: phase === "night" ? "🌙" : "🌇" };
+    const icon = { breezy: "🌤", cloudy: "☁", rainy: "🌧", stormy: "⛈" }[wx] || "?";
+    return { name: wx, label: wx === "unknown" ? "No data" : cap(wx), icon };
+  }
   const skyPos = (ha, el) => ({ x: W / 2 + ha / 100 * 220, y: HORIZON - 6 - el / 70 * 150 });
   function sunTimes() {
     const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -941,7 +953,7 @@
           return { title: "The sun", sub: "Real position for your location", rows: [["Elevation", `${Math.round(a.sun.el)}°`], ["Sunrise", fmtTime(s.rise)], ["Sunset", fmtTime(s.set)]] };
         }
         if (!host) return { title: "Sky", note: "CPU data is not available." };
-        return { title: "Sky = CPU", pill: [G.weather, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"], note: G.weather_text,
+        return { title: "Sky = CPU", pill: [skyLook(G.weather, a.sun.el).name, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"], note: G.weather_text,
           rows: [["CPU", fmtPct(host.cpu)], ["Load (1/5/15 min)", [host.load1, host.load5, host.load15].map((v) => v == null ? "—" : v.toFixed(2)).join(" / ")], ["Cores", String(host.cores)]] };
       }
       case "air":
@@ -1029,8 +1041,8 @@
     hud.replaceChildren();
     if (!G || !G.available) { hud.append(tile("Status", "No data", "the data source does not answer", null, "muted", "")); return; }
     const h = G.host;
-    const icon = { sunny: "☀", breezy: "🌤", cloudy: "☁", rainy: "🌧", stormy: "⛈", unknown: "?" }[G.weather];
-    hud.append(tile("Weather", `${icon} ${G.weather[0].toUpperCase()}${G.weather.slice(1)}`, G.weather_text, null, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok", "sky"));
+    const look = skyLook(G.weather, astro(Date.now()).sun.el);
+    hud.append(tile("Weather", `${look.icon} ${look.label}`, G.weather_text, null, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok", "sky"));
     if (h) {
       hud.append(tile("CPU", fmtPct(h.cpu), `${h.cores} core${h.cores === 1 ? "" : "s"}`, h.cpu, tone3(h.cpu, 50, 85), "clouds · rain"));
       const lp = h.load1 != null ? h.load1 / h.cores * 100 : null;
@@ -1113,7 +1125,7 @@
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
   load(); loadDiary();
-  setInterval(load, 60000);
+  setInterval(load, 60000);   // also refreshes the HUD, so the weather name follows sunset within a minute
   if (reduced) { frame(0); setInterval(() => frame(performance.now()), 60000); }
   else requestAnimationFrame(loop);
 })();
