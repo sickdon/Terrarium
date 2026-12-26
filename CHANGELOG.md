@@ -7,6 +7,18 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
+### Changed
+
+- **Every container is drawn, and readable.** Each plant has a slot of its own: a server with many
+  containers gets a longer garden instead of plants squashed on top of each other. Up to 200 plants
+  (was 80, and the rest were dropped silently); beyond that the HUD says how many are not drawn.
+- **Phones and small windows.** The garden is never shown smaller than 1.6 screen points per pixel
+  (1.25 with a mouse): when it does not fit, it scrolls sideways. A tap opens a plant's card, a
+  swipe scrolls; the card and the caption stay in view. The indicators fit three to a row.
+- **Clearer flowers**: a dark outline around every flower head and bud, thicker stems, brighter leaves.
+
 ## [1.3.1] - 2026-12-26
 
 ### Fixed
@@ -113,7 +125,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/sickdon/Terrarium/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/sickdon/Terrarium/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/sickdon/Terrarium/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/sickdon/Terrarium/compare/v1.2.0...v1.2.1

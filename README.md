@@ -42,6 +42,8 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 | ![Something is wrong: a sick plant and a dead one](docs/screenshots/trouble.png) | ![CPU storm](docs/screenshots/storm.png) |
 | ![Dusk, real moon phase](docs/screenshots/dusk.png) | ![Night, with fireflies](docs/screenshots/night.png) |
 
+<p align="center"><img src="docs/screenshots/phone.png" width="300" alt="On a phone: swipe along the garden, tap a plant for its card"></p>
+
 ## Features
 
 - 🌱 **Every container is a plant**, grouped in planters by Compose project, growing with its age.
@@ -57,6 +59,9 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 - 🖥 **Proxmox VE**: every VM and LXC container becomes a plant, every node a garden.
 - 🔌 **Reads what you already have**: `/proc`, the Docker API, the Proxmox API, or any
   Prometheus-compatible API.
+- 📱 **Any screen, any size**: every plant has a slot of its own, so a server with many containers
+  is a longer garden, never a squashed one (up to 200 plants; the HUD says if more are not drawn).
+  On a phone the garden stays big enough to read and you swipe along it; tap a plant for its card.
 - 🔒 **Read-only and tiny**: Python standard library and plain JavaScript, no build step, no
   dependencies, a strict Content-Security-Policy. Runs on amd64 and arm64 (Raspberry Pi included).
 
@@ -86,7 +91,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.3.1/terrarium_garden-1.3.1-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.4.0/terrarium_garden-1.4.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```

@@ -41,7 +41,7 @@ import hashlib
 import time
 
 FULL_SIZE_DAYS = 30          # a plant reaches full height after this many days
-MAX_PLANTS = 80
+MAX_PLANTS = 200            # beyond this the HUD says how many are not drawn
 MAX_WEEDS = 30
 UPDATES_PER_WEED = 4
 REBOOT_MEMORY_DAYS = 29      # past this, "more than N days" (most metric stores keep ~30 days)
@@ -124,7 +124,7 @@ def beds(containers: list[dict] | None) -> tuple[list[dict] | None, list[str]]:
         return None, []
     by_project: dict[str, list[dict]] = {}
     snails: list[str] = []
-    for c in containers[: MAX_PLANTS * 2]:
+    for c in containers[: MAX_PLANTS * 2]:          # a sane bound on what we even look at
         name, project = c.get("name", ""), c.get("project", "") or ""
         if not name:
             continue
@@ -189,6 +189,8 @@ def build(snapshot: dict, now: float | None = None, location: dict | None = None
     now = time.time() if now is None else now
     host = _host(snapshot.get("host"))
     b, snails = beds(snapshot.get("containers"))
+    total = sum(1 for c in (snapshot.get("containers") or [])[: MAX_PLANTS * 2]
+                if c.get("name") and not is_wanderer(c["name"], c.get("project", "") or ""))
     w = weather(host["cpu"], host["load1"], host["cores"]) if host else "unknown"
     g = {
         "version": 2,
@@ -199,6 +201,7 @@ def build(snapshot: dict, now: float | None = None, location: dict | None = None
         "weather": w,
         "weather_text": WEATHER_TEXT[w],
         "beds": b,
+        "plants_total": total if b is not None else None,
         "snails": snails,
         "sites": _sites(snapshot.get("sites")),
         "updates": _updates(snapshot.get("updates"), now),

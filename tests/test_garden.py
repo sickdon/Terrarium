@@ -67,3 +67,12 @@ def test_build_and_summary():
     assert g["updates"] is None
     assert garden.summary(g) == "1 plants · rainy · 1 wilting"
     assert garden.build({})["available"] is False
+
+
+def test_many_containers_are_all_counted():
+    cs = [{"name": f"app{i}-web-1", "project": f"p{i % 7}", "running": True, "health": "healthy"} for i in range(250)]
+    g = garden.build({"containers": cs})
+    drawn = sum(len(b["plants"]) for b in g["beds"])
+    assert drawn == garden.MAX_PLANTS == 200 and g["plants_total"] == 250
+    g = garden.build({"containers": cs[:30] + [{"name": "eager_turing", "project": "", "running": True}]})
+    assert g["plants_total"] == 30 and sum(len(b["plants"]) for b in g["beds"]) == 30

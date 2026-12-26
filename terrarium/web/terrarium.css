@@ -35,8 +35,9 @@
 /* ------------------------------------------------------------ the garden */
 .tr-stage { position: relative; margin: 0 0 8px; background: #0d1020; border: 1px solid var(--tr-line);
   border-radius: 10px; overflow: hidden; }
-.tr-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated;
-  image-rendering: crisp-edges; cursor: crosshair; touch-action: manipulation; }
+.tr-scroller { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.tr-canvas { display: block; width: 100%; height: auto; max-width: none; image-rendering: pixelated;
+  image-rendering: crisp-edges; cursor: crosshair; touch-action: manipulation; }   /* size set by the script */
 .tr-caption { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border-radius: 6px;
   background: rgba(0, 0, 0, .5); color: #f4f1e6; font-size: .78rem; pointer-events: none; }
 .tr-alert { margin: 0 0 10px; padding: 8px 12px; border-radius: 6px; background: var(--tr-bad-bg); color: var(--tr-bad); }
@@ -113,3 +114,14 @@
 .tr-gh-stat.tr-warn { background: var(--tr-warn-bg); } .tr-gh-stat.tr-warn .tr-gh-stat-v { color: var(--tr-warn); }
 .tr-gh-stat.tr-bad { background: var(--tr-bad-bg); } .tr-gh-stat.tr-bad .tr-gh-stat-v { color: var(--tr-bad); }
 .tr-gh-kind { margin: 0; font-size: .75rem; color: var(--tr-muted); }
+
+/* ------------------------------------------------------------ small screens: the garden comes first */
+@media (max-width: 560px) {
+  .tr-hud { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .tr-tile { padding: 6px 8px; border-left-width: 3px; }
+  .tr-tile-hint { display: none; }
+  .tr-tile-label { font-size: .68rem; }
+  .tr-tile-value { font-size: 1.12rem; }
+  .tr-tile-sub { font-size: .7rem; white-space: nowrap; }
+  .tr-caption { font-size: .7rem; right: 6px; bottom: 6px; }
+}

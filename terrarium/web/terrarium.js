@@ -13,10 +13,18 @@
   const AUTH = TOKEN ? { Authorization: `Bearer ${decodeURIComponent(TOKEN)}` } : {};
 
   // ================================================================== constants
-  const W = 480, H = 270;
+  // The garden is at least 480 x 270 pixels and grows wider with the plants: every plant has a slot of
+  // its own, so a big server is a longer garden, never a squashed one. It is shown at least 1.6 screen
+  // points per pixel; when that is wider than the page, it scrolls sideways (swipe on a phone).
+  const H = 270, MIN_W = 480, SLOT = 15, MIN_SCALE = 1.6;
   const HORIZON = 152, BASE = 210, BOX_H = 13, PATH_Y = 248;
-  const POND = { x0: 390, x1: 472, y0: 192, y1: 240 };
-  const BEDS_X0 = 10, BEDS_X1 = 338, SIGN_X = 346;
+  const BEDS_X0 = 10;
+  let W = MIN_W, BEDS_X1 = 0, SIGN_X = 0, POND = null;
+  function setWidth(w) {
+    W = w; BEDS_X1 = W - 142; SIGN_X = W - 134;
+    POND = { x0: W - 90, x1: W - 8, y0: 192, y1: 240 };
+  }
+  setWidth(MIN_W);
   const FPS_MS = 50;
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -29,6 +37,7 @@
   }
   const hud = el("div", "tr-hud");
   const stage = el("figure", "tr-stage");
+  const scroller = el("div", "tr-scroller");
   const cv = el("canvas", "tr-canvas");
   cv.width = W; cv.height = H;
   cv.setAttribute("role", "img");
@@ -39,7 +48,8 @@
   const alertBox = el("p", "tr-alert");
   alertBox.hidden = true;
   alertBox.setAttribute("role", "status");
-  stage.append(cv, card, caption);
+  scroller.append(cv);
+  stage.append(scroller, card, caption);
   root.replaceChildren(hud, stage, alertBox);            // drops any "loading" placeholder
   const ctx = cv.getContext("2d");
   const world = document.createElement("canvas");
@@ -188,8 +198,12 @@
     const beds = (G && G.beds) || [];
     const total = beds.reduce((n, b) => n + b.plants.length, 0);
     if (!total) return;
-    const gap = 10, span = BEDS_X1 - BEDS_X0 - gap * (beds.length - 1);
-    const step = clamp(span / total, 4, 26);
+    const gap = 10;
+    const need = BEDS_X0 + total * SLOT + gap * (beds.length - 1) + 142;      // + the sign and the pond
+    const w = Math.max(MIN_W, Math.ceil(need));
+    if (w !== W) resize(w);
+    const span = BEDS_X1 - BEDS_X0 - gap * (beds.length - 1);
+    const step = clamp(span / total, SLOT, 26);
     let x = BEDS_X0 + Math.max(0, (span - step * total) / 2);
     for (const b of beds) {
       const x0 = x;
@@ -267,12 +281,12 @@
       const t = (y - HORIZON) / (H - HORIZON);
       px(g, 0, y, mix("#6db554", "#3f8434", t), W, 1);
     }
-    for (let i = 0; i < 1600; i++) {
+    for (let i = 0; i < 1600 * W / MIN_W; i++) {
       const x = r() * W, y = HORIZON + r() * (H - HORIZON);
       px(g, x, y, r() > .5 ? "#7cc35f" : "#3c7a30");
     }
     // a dark hedge behind the beds: the flowers stand out against it
-    for (let x = 0; x < 386; x++) {
+    for (let x = 0; x < BEDS_X1 + 48; x++) {
       const top = BASE - 26 - Math.round(2 * Math.sin(x * .21) + 1.5 * Math.sin(x * .57 + 1));
       for (let y = top; y < BASE; y++) {
         const n = (Math.sin(x * 1.31 + y * .73) + Math.sin(x * .37 - y * 1.9)) * .5;
@@ -280,7 +294,7 @@
         px(g, x, y, c);
       }
     }
-    for (let i = 0; i < 90; i++) px(g, r() * 386, BASE - 24 + r() * 22, r() > .5 ? "#3c7a32" : "#183815");
+    for (let i = 0; i < 90 * W / MIN_W; i++) px(g, r() * (BEDS_X1 + 48), BASE - 24 + r() * 22, r() > .5 ? "#3c7a32" : "#183815");
     // gravel path
     for (let x = 0; x < W; x++) {
       const y0 = PATH_Y + Math.round(Math.sin(x * .03) * 1.5);
@@ -435,11 +449,11 @@
   // status changes it (open flower, bud, half open, sick, wilted, dormant). The species comes from the
   // container's name, so a container keeps its flower across visits. Its age is in the hover card.
   const FLORA = {
-    tulip: { h: 27, stem: 1, pal: ["#ff8f8f", "#e63946", "#b3172e", "#7a0d1f"],
+    tulip: { h: 27, stem: 2, pal: ["#ff8f8f", "#e63946", "#b3172e", "#7a0d1f"],
       leaves: [[0, -1, 11], [0, 1, 10], [1, -1, 7], [8, 1, 7]] },
-    rose: { h: 31, stem: 1, pal: ["#ffc2d6", "#f2649a", "#c22e6b", "#86164a"], thorns: true,
+    rose: { h: 31, stem: 2, pal: ["#ffc2d6", "#f2649a", "#c22e6b", "#86164a"], thorns: true,
       leaves: [[2, -1, 4], [9, 1, 5], [15, -1, 5], [21, 1, 4]] },
-    daisy: { h: 22, stem: 1, pal: ["#ffffff", "#f3f1e7", "#cfcab8", "#a8a290"],
+    daisy: { h: 22, stem: 2, pal: ["#ffffff", "#f3f1e7", "#cfcab8", "#a8a290"],
       leaves: [[0, -1, 6], [0, 1, 6], [1, -1, 4], [1, 1, 4], [9, 1, 3]] },
     sunflower: { h: 40, stem: 2, pal: ["#fff27a", "#ffd23f", "#e0a116", "#a86e08"],
       leaves: [[6, -1, 8], [13, 1, 8], [21, -1, 7], [28, 1, 6]] },
@@ -466,6 +480,22 @@
   function sprite(g, rows, x, y, map) {
     rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (map[row[i]]) px(g, x + i, y + j, map[row[i]]); });
   }
+  // a dark one-pixel outline around a flower head makes it readable on grass and hedge alike
+  const OUTLINE = "rgba(28,16,12,.82)";
+  function outlined(g, cells) {
+    const taken = new Set(cells.map(([x, y]) => `${x},${y}`));
+    for (const [x, y] of cells)
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${x + dx},${y + dy}`;
+        if (!taken.has(k)) { taken.add(k); px(g, x + dx, y + dy, OUTLINE); }
+      }
+    for (const [x, y, c] of cells) px(g, x, y, c);
+  }
+  function spriteCells(rows, x, y, map) {
+    const out = [];
+    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (map[row[i]]) out.push([x + i, y + j, map[row[i]]]); });
+    return out;
+  }
 
   // colours of one species for one status
   function tint(pal, st) {
@@ -474,7 +504,7 @@
     if (st === "dormant") return pal.map((c) => mix(c, "#c9d3b8", .7));
     return pal;
   }
-  const GREENS = { a: ["#6cc24f", "#368a35"], sick: ["#bdb055", "#8f8633"], wilted: ["#a07a48", "#7a5530"], dormant: ["#a9bd92", "#7f9868"] };
+  const GREENS = { a: ["#82d95c", "#3f9a3a"], sick: ["#bdb055", "#8f8633"], wilted: ["#a07a48", "#7a5530"], dormant: ["#a9bd92", "#7f9868"] };
 
   function leaf(g, x, y, side, len, light, dark) {
     for (let j = 0; j < len; j++) {
@@ -487,6 +517,7 @@
 
   // radial head (daisy, sunflower): r = radius, n = petals
   function radial(g, x, cy, r, n, pet, centre, seeds) {
+    const cells = [], put = (X, Y, c) => cells.push([X, Y, c]);
     for (let dy = -r - 1; dy <= r + 1; dy++)
       for (let dx = -r - 1; dx <= r + 1; dx++) {
         const d = Math.sqrt(dx * dx + dy * dy);
@@ -494,12 +525,13 @@
         const inner = r * (seeds ? .5 : .36);
         if (d <= inner) {
           const dot = seeds && ((dx * 3 + dy * 5) & 3) === 0;
-          px(g, x + dx, cy + dy, dot ? "#2e1a0a" : (dx + dy < 0 ? centre[0] : centre[1]));
+          put(x + dx, cy + dy, dot ? "#2e1a0a" : (dx + dy < 0 ? centre[0] : centre[1]));
           continue;
         }
         if (Math.cos(Math.atan2(dy, dx) * n) < -.3 && d > inner + 1) continue;   // gaps between petals
-        px(g, x + dx, cy + dy, dx + dy < -1 ? pet[0] : (dx + dy > 2 ? pet[2] : pet[1]));
+        put(x + dx, cy + dy, dx + dy < -1 ? pet[0] : (dx + dy > 2 ? pet[2] : pet[1]));
       }
+    outlined(g, cells);
   }
 
   // the head of a flowering species on top of its stem; returns its top y
@@ -508,7 +540,7 @@
     const open = st === "blooming" || st === "sick", half = st === "starting";
     if (SPRITES[kind]) {
       const rows = SPRITES[kind][open ? "open" : (half ? "half" : "bud")];
-      sprite(g, rows, x - (rows[0].length >> 1), y - rows.length + 1, map);
+      outlined(g, spriteCells(rows, x - (rows[0].length >> 1), y - rows.length + 1, map));
       if (!open) px(g, x - 1, y + 1, "#2f7a32", 3, 1);                          // the sepals under a bud
       return y - rows.length;
     }
@@ -521,18 +553,20 @@
         return cy - r - 2;
       }
       const r = big ? (half ? 5 : 4) : (half ? 4 : 3), cy = y - r;           // a green calyx, petals peeking out
-      const tip = st === "dormant" ? pal[2] : pal[1], n = half ? 10 : 6;
+      const tip = st === "dormant" ? pal[2] : pal[1], n = half ? 10 : 6, cells = [];
       for (let k = 0; k < n; k++) {                                              // petal tips around it
         const an = (k / n) * Math.PI * 2 - Math.PI / 2, rr = r + (half ? 1.6 : .8);
-        px(g, x + Math.round(Math.cos(an) * rr), cy + Math.round(Math.sin(an) * rr * (half ? 1 : .8)), tip, half ? 2 : 1, 1);
+        const X = x + Math.round(Math.cos(an) * rr), Y = cy + Math.round(Math.sin(an) * rr * (half ? 1 : .8));
+        cells.push([X, Y, tip]); if (half) cells.push([X + 1, Y, tip]);
       }
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         const d = dx * dx + dy * dy;
         if (d > r * r + 1) continue;
         const stripe = ((dx + 9) % 3 === 0) && d < r * r - 1;                    // sepal lines
-        px(g, x + dx, cy + dy, stripe ? "#2f7a32" : (dx + dy < 0 ? "#7fcf5a" : "#3f8f3a"));
+        cells.push([x + dx, cy + dy, stripe ? "#2f7a32" : (dx + dy < 0 ? "#7fcf5a" : "#3f8f3a")]);
       }
-      if (big) px(g, x - 1, cy - 1, half ? "#e0a116" : "#2f7a32", 2, 2);         // a sunflower shows its disc
+      if (big) for (const [X, Y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) cells.push([x - 1 + X, cy - 1 + Y, half ? "#e0a116" : "#2f7a32"]);
+      outlined(g, cells);                                                        // a sunflower shows its disc
       return cy - r - 3;
     }
     return y;
@@ -760,7 +794,7 @@
     for (let i = 0; i < u.weeds; i++) all.push(false);
     for (let i = 0; i < u.thistles; i++) all.push(true);
     all.forEach((thistle, i) => {
-      const x = 6 + r() * 370, y = BASE + BOX_H + 4 + r() * (PATH_Y - BASE - BOX_H - 6), h = 4 + (r() * 5 | 0);
+      const x = 6 + r() * (BEDS_X1 + 32), y = BASE + BOX_H + 4 + r() * (PATH_Y - BASE - BOX_H - 6), h = 4 + (r() * 5 | 0);
       const sw = reduced ? 0 : Math.sin(t * 2 + i) * (.4 + wind);
       // jagged rosette
       for (let k = -3; k <= 3; k++) px(g, x + k, y - (Math.abs(k) % 2), thistle ? "#4f6f3a" : "#2f6a24");
@@ -802,7 +836,7 @@
     up.forEach((site, i) => {
       const r = prng(400 + i), fx = .11 + r() * .12, fy = .19 + r() * .15, ph = r() * 6;
       const tt = reduced ? ph * 10 : t;
-      const x = 200 + Math.sin(tt * fx + ph) * 170 + Math.sin(tt * fx * 2.7) * 18;
+      const x = W * .42 + Math.sin(tt * fx + ph) * W * .35 + Math.sin(tt * fx * 2.7) * 18;
       const y = 140 + Math.sin(tt * fy + ph * 2) * 34 + Math.sin(tt * 1.7 + i) * 3;
       if (dark > .55) {
         const on = Math.sin(tt * 2.1 + ph * 3) > -.3 || reduced;
@@ -859,7 +893,7 @@
     ctx.fillStyle = `rgba(255,255,255,${lightning / 16})`;
     ctx.fillRect(0, 0, W, H);
     if (lightning > 3) {
-      const r = prng(Math.floor(t)); let x = 60 + r() * 330, y = 0;
+      const r = prng(Math.floor(t)); let x = 60 + r() * (W - 150), y = 0;
       ctx.fillStyle = "#fffbe0";
       while (y < HORIZON - 4) {
         ctx.fillRect(Math.round(x), y, 2, 5);
@@ -1052,13 +1086,14 @@
       }
     }
     card.hidden = false;
-    const b = cv.getBoundingClientRect(), sx = b.width / W, sy = b.height / H;
+    const b = cv.getBoundingClientRect(), st = stage.getBoundingClientRect(), sx = b.width / W, sy = b.height / H;
     const cw = card.offsetWidth, ch = card.offsetHeight;
-    let left = pointer.x * sx + 14, top = pointer.y * sy - ch - 12;
-    if (left + cw > b.width - 6) left = pointer.x * sx - cw - 14;
-    if (top < 6) top = pointer.y * sy + 18;
-    card.style.left = `${clamp(left, 6, Math.max(6, b.width - cw - 6))}px`;
-    card.style.top = `${clamp(top, 6, Math.max(6, b.height - ch - 6))}px`;
+    const px0 = b.left - st.left + pointer.x * sx, py0 = b.top - st.top + pointer.y * sy;   // in the visible stage
+    let left = px0 + 14, top = py0 - ch - 12;
+    if (left + cw > st.width - 6) left = px0 - cw - 14;
+    if (top < 6) top = py0 + 18;
+    card.style.left = `${clamp(left, 6, Math.max(6, st.width - cw - 6))}px`;
+    card.style.top = `${clamp(top, 6, Math.max(6, st.height - ch - 6))}px`;
   }
 
   function where(ev) {
@@ -1067,12 +1102,20 @@
   }
   cv.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") { pointer = where(ev); if (reduced) frame(performance.now()); } });
   cv.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !pinned) { pointer = null; card.hidden = true; } });
-  cv.addEventListener("pointerdown", (ev) => {
+  function tap(ev) {
     const p = where(ev);
     if (pinned && pointer && Math.hypot(p.x - pointer.x, p.y - pointer.y) < 4) { pinned = false; pointer = null; card.hidden = true; return; }
     pointer = p; pinned = ev.pointerType !== "mouse";
     if (reduced) frame(performance.now());
+  }
+  let downAt = null;                       // on touch screens a tap shows a card, a swipe scrolls the garden
+  cv.addEventListener("pointerdown", (ev) => { if (ev.pointerType === "mouse") tap(ev); else downAt = [ev.clientX, ev.clientY]; });
+  cv.addEventListener("pointerup", (ev) => {
+    if (ev.pointerType !== "mouse" && downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 10) tap(ev);
+    downAt = null;
   });
+  cv.addEventListener("pointercancel", () => { downAt = null; });
+  scroller.addEventListener("scroll", () => { if (pinned) { pinned = false; pointer = null; card.hidden = true; } }, { passive: true });
 
   // ================================================================== HUD
   function tile(label, value, sub, pct, tone, hint) {
@@ -1110,7 +1153,8 @@
     const plantsAll = (G.beds || []).flatMap((b) => b.plants);
     if (G.beds) {
       const bad = plantsAll.filter((p) => p.status === "sick" || p.status === "wilted").length;
-      hud.append(tile(isPve() ? "Guests" : "Containers", `${plantsAll.length}`, bad ? `${bad} need attention` : `${plantsAll.filter((p) => p.status === "blooming").length} healthy`, null, bad ? "warn" : "ok", "plants"));
+      const hidden = G.plants_total > plantsAll.length ? ` · ${G.plants_total - plantsAll.length} not drawn` : "";
+      hud.append(tile(isPve() ? "Guests" : "Containers", `${G.plants_total || plantsAll.length}`, (bad ? `${bad} need attention` : `${plantsAll.filter((p) => p.status === "blooming").length} healthy`) + hidden, null, bad ? "warn" : "ok", "plants"));
     }
     if (G.updates) {
       const u = G.updates;
@@ -1131,7 +1175,9 @@
   function renderCaption() {
     if (!G || !G.available) { caption.textContent = "The data source does not answer: the garden is in the dark."; return; }
     const d = new Date((G.generated_at || 0) * 1000);
-    caption.textContent = `Updated ${fmtTime(d)} · hover or tap anything`;
+    const narrow = root.clientWidth < 560;
+    caption.textContent = narrow ? `${fmtTime(d)} · ${scrollable ? "swipe ↔ · " : ""}tap anything`
+      : `Updated ${fmtTime(d)} · ${scrollable ? "scroll ↔ for the whole garden · " : ""}hover or tap anything`;
   }
 
   // ================================================================== data
@@ -1192,6 +1238,27 @@
     if (ms - last >= FPS_MS) { last = ms; frame(ms); }
     requestAnimationFrame(loop);
   }
+  function resize(w) {
+    setWidth(w);
+    cv.width = W; world.width = W;
+    redrawLayers();
+    fit();
+  }
+  let scrollable = false;
+  function fit() {
+    const avail = scroller.clientWidth || root.clientWidth || W;
+    const min = window.matchMedia && window.matchMedia("(pointer: fine)").matches ? 1.25 : MIN_SCALE;   // fingers need bigger
+    const scale = Math.max(avail / W, min);
+    cv.style.width = `${Math.round(W * scale)}px`;
+    cv.style.height = `${Math.round(H * scale)}px`;
+    scrollable = Math.round(W * scale) > avail + 1;
+    stage.classList.toggle("tr-scrolls", scrollable);
+    renderCaption();
+  }
+  window.addEventListener("resize", fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(scroller);
+  fit();
+
   function redrawLayers() {
     layersLost = false;
     skyCache = null; skyKey = ""; sceneCache = null; bedCache = null; bedKey = ""; cloudSprites.clear();
