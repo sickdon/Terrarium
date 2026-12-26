@@ -48,7 +48,8 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 
 - 🌱 **Every container is a plant**, grouped in planters by Compose project, growing with its age.
   Healthy ones bloom, unhealthy ones turn grey, crashed ones wilt.
-- ⛅ **The host is the weather**: CPU and load, network wind, memory mist, a pond for the disk.
+- ⛅ **The host is the weather**: CPU and load are the sky, the network a windsock and the wind, memory
+  the mist, the disk a pond.
 - 🦋 **Websites, updates and reboots** become butterflies, weeds, thistles and a sign by the shed.
 - 🌙 **The real sky**: sun, night and moon phase for your location.
 - 📓 **A diary**: every night the server writes a short page about its day.
@@ -91,7 +92,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.4.0/terrarium_garden-1.4.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.5.0/terrarium_garden-1.5.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -143,8 +144,8 @@ read-only paths above, as an unprivileged user.
 | 🍂 Brown, bent, ✖ | **Stopped unexpectedly** (exited with an error) |
 | 💤 Pale bud and *z* | Stopped on purpose, or a one-off job that finished well |
 | ☀️ → ☁️ → 🌧 → ⛈ | **CPU**: sunny (a clear sky after sunset), breezy, cloudy, rainy; storm when the load is above 1.5× the cores |
-| 🌬 Wind | **Network** traffic |
-| 🌫 Mist | **Memory** above 75% |
+| 🎐 Windsock and 🌬 wind lines | **Network** traffic: the windsock hangs when quiet and stands straight out when busy, one stripe per ten times the traffic (1 KB/s … 10 MB/s); wind lines cross the garden, more and faster with more traffic |
+| 🌫 Mist | **Memory** above 75%: it settles behind the planters, thicker towards 100%; no mist = memory is fine |
 | 💧 Pond | **Disk** usage (overflows above 80%) |
 | 🦋 Butterflies / fireflies | **Websites** that answer; a grey one on the path is a site that is down |
 | 🌿 Weeds, 🟣 thistles | Pending **package updates** (one weed per four), thistles are **security** updates |

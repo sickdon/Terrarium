@@ -787,6 +787,49 @@
     hits.push({ kind: "sign", x0: x - 1, y0: y - 1, x1: x + 35, y1: y + 44, z: 4 });
   }
 
+  // Network level for the windsock and the wind lines: one more stripe for every ten times the traffic.
+  // 100 B/s or less = 0 (limp), 1 KB/s = 1, 10 KB/s = 2, 100 KB/s = 3, 1 MB/s = 4, 10 MB/s or more = 5.
+  const netLevel = (bps) => clamp((Math.log10((bps || 0) + 1) - 2) / 5, 0, 1);
+
+  function drawWindsock(g, t) {
+    const host = G && G.host;
+    if (!host || host.net_bps == null) return;
+    const lv = netLevel(host.net_bps), x = W - 95, top = BASE - 66;
+    px(g, x, top, "#a3a9b1", 2, BASE + 2 - top); px(g, x + 1, top, "#6b7078", 1, BASE + 2 - top);   // the pole
+    px(g, x - 1, top - 2, "#d6dae0", 4, 2);
+    const flutter = reduced ? 0 : Math.sin(t * (3 + lv * 6)) * (2 + lv * 4) * Math.PI / 180;
+    const a = (1 - lv) * 80 * Math.PI / 180 + flutter;                        // 80° = hanging, 0° = straight out
+    const len = 16 + lv * 12, dx = Math.cos(a), dy = Math.sin(a), nx = -dy, ny = dx;
+    const ox = x + 2, oy = top + 2, seen = new Map();
+    for (let d = 0; d <= len; d += .4) {
+      const k = d / len, hw = (4.5 - 2.5 * k) * (.6 + .4 * lv);
+      const red = Math.min(4, Math.floor(k * 5)) % 2 === 0;                  // five stripes: red, white, red, white, red
+      for (let w = -hw; w <= hw; w += .4) {
+        const X = Math.round(ox + dx * d + nx * w), Y = Math.round(oy + dy * d + ny * w), shade = w > hw * .3;
+        seen.set(`${X},${Y}`, [X, Y, red ? (shade ? "#b8301c" : "#ef4f33") : (shade ? "#c9c3b6" : "#f4efe4")]);
+      }
+    }
+    outlined(g, [...seen.values()]);
+    px(g, ox - 1, oy - 4, "#4a4f56", 2, 9);                                   // the ring at the mouth
+    hits.push({ kind: "windsock", x0: x - 4, y0: top - 6, x1: x + 6 + Math.round(len * Math.max(dx, .35)), y1: top + 34, z: 4 });
+  }
+
+  function drawWindLines(g, t, dark) {
+    const host = G && G.host;
+    if (!host || host.net_bps == null) return;
+    const lv = netLevel(host.net_bps), n = Math.round(lv * 12);
+    if (!n) return;
+    const speed = 60 + lv * 220, len = Math.round(8 + lv * 14);
+    const c = dark > .5 ? "rgba(200,215,255,.55)" : "rgba(255,255,255,.85)";
+    for (let i = 0; i < n; i++) {
+      const r = prng(700 + i), y = Math.round(40 + r() * 190), off = r() * (W + 80);
+      const x = Math.round(reduced ? off : ((t * speed * (.8 + r() * .4) + off) % (W + 80)) - 40);
+      px(g, x, y, c, len, 1);                                                // a streak, left to right
+      px(g, x + len, y - 1, c, 2, 1); px(g, x + len + 2, y - 2, c, 1, 1);     // and its little curl
+      if (i % 3 === 0) px(g, x + 6, y + 3, c, Math.round(len * .6), 1);
+    }
+  }
+
   function drawWeeds(g, t, wind) {
     const u = G && G.updates;
     if (!u) return;
@@ -904,16 +947,19 @@
     lightning--;
   }
 
-  function drawMist(t) {
+  // memory above 75%: mist over the meadow and the hedge, behind the planters and the plants
+  function drawMist(g, t) {
     const ram = G && G.host ? G.host.ram : null;
     if (ram == null || ram < 75) return;
     const k = clamp((ram - 75) / 25, 0, 1);
-    for (let band = 0; band < 3; band++) {
-      const y = HORIZON + 14 + band * 16, off = reduced ? 0 : (t * (2 + band)) % 160;
-      ctx.fillStyle = `rgba(232,238,244,${.07 + .12 * k})`;
-      for (let x = -160; x < W + 160; x += 80) {
-        ctx.beginPath(); ctx.ellipse(Math.round(x + off + band * 30), y, 46, 6, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(Math.round(x + off + band * 30 + 20), y - 3, 26, 4, 0, 0, Math.PI * 2); ctx.fill();
+    g.fillStyle = `rgba(236,240,246,${.12 + .22 * k})`;                     // a veil on the far hills
+    g.fillRect(0, HORIZON - 12, W, BASE - HORIZON + 4);
+    for (let band = 0; band < 4; band++) {
+      const y = HORIZON + 2 + band * 13, off = reduced ? 0 : (t * (2 + band)) % 160;
+      g.fillStyle = `rgba(240,243,248,${.22 + .3 * k})`;
+      for (let x = -160; x < W + 160; x += 70) {
+        g.beginPath(); g.ellipse(Math.round(x + off + band * 30), y, 44, 7, 0, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.ellipse(Math.round(x + off + band * 30 + 22), y - 4, 26, 5, 0, 0, Math.PI * 2); g.fill();
       }
     }
   }
@@ -950,7 +996,10 @@
     wg.drawImage(sceneLayer(), 0, 0);
     drawGrass(wg, t, wind);
     const skyColor = (() => { const d = sky.getContext("2d").getImageData(W / 2, 4, 1, 1).data; return hex([d[0], d[1], d[2]]); })();
+    drawWindLines(wg, t, dark);
+    drawMist(wg, t);
     drawPond(wg, t, wind, skyColor);
+    drawWindsock(wg, t);
     wg.drawImage(bedLayer(), 0, 0);
     for (const bb of bedBoxes) if (bb.plaque) hits.push({ kind: "bed", ref: bb, ...bb.plaque, z: 5 });
     drawSign(wg);
@@ -975,7 +1024,6 @@
       wg.globalAlpha = 1;
     }
     ctx.drawImage(world, 0, 0);
-    drawMist(t);
     drawFlyers(t, dark);
     drawRain(t, wind);
     drawLightning(t);
@@ -987,7 +1035,7 @@
     // hover
     hovered = pointer ? pick(pointer.x, pointer.y) : null;
     if (hovered && hovered.kind === "plant") drawHighlight(ctx, hovered.ref.box);
-    else if (hovered && ["bed", "sign", "snail", "site", "weed", "sun", "moon"].includes(hovered.kind)) drawHighlight(ctx, hovered);
+    else if (hovered && ["bed", "sign", "snail", "site", "weed", "sun", "moon", "windsock"].includes(hovered.kind)) drawHighlight(ctx, hovered);
     showCard(hovered, a);
   }
 
@@ -1041,11 +1089,17 @@
         return { title: "Sky = CPU", pill: [skyLook(G.weather, a.sun.el).name, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"], note: G.weather_text,
           rows: [["CPU", fmtPct(host.cpu)], ["Load (1/5/15 min)", [host.load1, host.load5, host.load15].map((v) => v == null ? "—" : v.toFixed(2)).join(" / ")], ["Cores", String(host.cores)]] };
       }
+      case "windsock": {
+        const lv = Math.round(netLevel(host.net_bps) * 5);
+        return { title: "Windsock = network", pill: [fmtRate(host.net_bps), "info"],
+          rows: [["Level", `${lv} of 5 stripes`], ["Scale", "each stripe = ten times the traffic"], ["1 · 2 · 3 · 4 · 5", "1 KB/s · 10 KB/s · 100 KB/s · 1 MB/s · 10 MB/s"]],
+          note: "Limp when the network is quiet, straight out when it is busy. The white lines are the same wind: more and faster with more traffic." };
+      }
       case "air":
         if (!host) return { title: "Garden", note: "Host data is not available." };
         return { title: "Air = memory and network", rows: [["Memory", `${fmtPct(host.ram)}${host.ram_total ? ` · ${fmtBytes(host.ram_used)} of ${fmtBytes(host.ram_total)}` : ""}`],
           ...(host.swap != null ? [["Swap", fmtPct(host.swap)]] : []), ["Network", fmtRate(host.net_bps)], ...(host.uptime_s ? [["Uptime", fmtDays(host.uptime_s / 86400)]] : [])],
-        note: "Wind follows the network traffic; mist rises when memory goes above 75%." };
+        note: "Network = the windsock and the wind lines. Memory = mist behind the planters, from 75% used, thicker towards 100%." };
       case "site": {
         const s = h.site;
         return { title: s.url.replace(/^https?:\/\//, "").replace(/\/$/, ""), sub: "Website check", pill: s.up ? ["Up", "ok"] : ["Down", "bad"],

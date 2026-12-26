@@ -7,6 +7,20 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
+### Added
+
+- **A windsock for the network**, on a pole between the sign and the pond: it hangs when the network
+  is quiet and stands straight out when it is busy, one more stripe for every ten times the traffic
+  (1 KB/s, 10 KB/s, 100 KB/s, 1 MB/s, 10 MB/s). Its hover card has the exact rate and the scale.
+- **Wind lines** crossing the garden from left to right, more and faster with more traffic.
+
+### Changed
+
+- The memory mist is thicker and settles behind the planters and the plants, which stay sharp in
+  front of it.
+
 ## [1.4.0] - 2026-12-26
 
 ### Changed
@@ -125,7 +139,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/sickdon/Terrarium/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/sickdon/Terrarium/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/sickdon/Terrarium/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/sickdon/Terrarium/compare/v1.2.1...v1.3.0
