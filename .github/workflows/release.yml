@@ -1,0 +1,113 @@
+name: release
+# Push a tag like v1.2.3 (matching terrarium/__init__.py) and this publishes:
+#   - the GitHub release, with its notes taken from CHANGELOG.md
+#   - the wheel, the source archive and a ready docker-compose.yml as release assets
+#   - the image ghcr.io/<owner>/terrarium for linux/amd64 and linux/arm64
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/terrarium
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  python:
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The tag matches the version in the code
+        run: |
+          code=$(python -c "import terrarium; print(terrarium.__version__)")
+          test "v$code" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but terrarium/__init__.py says $code"; exit 1; }
+      - run: pip install build && python -m build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  image:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+          labels: |
+            org.opencontainers.image.title=Terrarium
+            org.opencontainers.image.description=Your server, drawn as a living pixel-art garden
+            org.opencontainers.image.licenses=MIT
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    needs: [python, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} /^\[[^]]*\]: / {next} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+          cat >> notes.md <<NOTES
+
+          ### Install
+
+          \`\`\`bash
+          # Docker (amd64 and arm64)
+          docker run --rm -p 127.0.0.1:8080:8080 -e TERRARIUM_DEMO=calm ${IMAGE}:${v}
+
+          # Python 3.10+, no dependencies
+          pipx install https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/terrarium_garden-${v}-py3-none-any.whl
+          \`\`\`
+
+          For a real server download \`docker-compose.yml\` below and follow the [Quick start](https://github.com/${GITHUB_REPOSITORY}#quick-start).
+          NOTES
+      - name: Assets
+        run: |
+          sed "s#image: ghcr.io/sickdon/terrarium:1#image: ${IMAGE}:${GITHUB_REF_NAME#v}#" docker-compose.example.yml > dist/docker-compose.yml
+          (cd dist && sha256sum -- * > SHA256SUMS)
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Terrarium ${GITHUB_REF_NAME}" --notes-file notes.md --verify-tag

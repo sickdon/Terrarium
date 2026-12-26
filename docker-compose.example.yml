@@ -1,8 +1,9 @@
 # Terrarium for one Docker host: the host from /proc, containers from a read-only Docker socket proxy.
-# Copy to docker-compose.yml, adjust, then:  docker compose up -d   and open http://127.0.0.1:8080
+# Save it as docker-compose.yml, adjust the environment, then:  docker compose up -d
+# and open http://127.0.0.1:8080
 services:
   terrarium:
-    build: .
+    image: ghcr.io/sickdon/terrarium:1   # or build it from a clone:  build: .
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"           # keep it local; publish it through your reverse proxy with authentication
