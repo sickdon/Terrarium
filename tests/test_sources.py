@@ -34,7 +34,8 @@ def test_local_host_from_fake_proc(tmp_path):
     (tmp_path / "loadavg").write_text("0.50 0.40 0.30 1/100 42\n")
     (tmp_path / "uptime").write_text("12345.6 999\n")
     (tmp_path / "net" / "dev").write_text(NETDEV)
-    src = Local(str(tmp_path), str(tmp_path), reboot_file=str(tmp_path / "nope"), apt_check="/nonexistent")
+    src = Local(str(tmp_path), str(tmp_path), reboot_file=str(tmp_path / "nope"), apt_check="/nonexistent",
+                updates_file=str(tmp_path / "nope"), boot_dir=str(tmp_path / "nope"))
     src._cpu_prev = Local.parse_stat(STAT1)
     (tmp_path / "stat").write_text(STAT2)
     h = src.host()
@@ -154,3 +155,70 @@ def test_demo_scenarios(scenario):
     assert ("sick" in statuses and "wilted" in statuses) == (scenario == "trouble")
     if scenario == "storm":
         assert g["weather"] == "stormy"
+
+
+UBUNTU_24 = """
+Expanded Security Maintenance for Applications is not enabled.
+
+82 updates can be applied immediately.
+6 of these updates are standard security updates.
+To see these additional updates run: apt list --upgradable
+
+5 additional security updates can be applied with ESM Apps.
+Learn more about enabling ESM Apps service at https://ubuntu.com/esm
+"""
+
+
+@pytest.mark.parametrize("text, expected", [
+    (UBUNTU_24, {"pending": 82, "security": 6}),
+    ("1 update can be applied immediately.\nTo see these additional updates run: apt list --upgradable\n",
+     {"pending": 1, "security": 0}),
+    ("1 of these updates is a standard security update.\n3 updates can be applied immediately.", {"pending": 3, "security": 1}),
+    ("12 packages can be updated.\n4 updates are security updates.\n", {"pending": 12, "security": 4}),        # 18.04
+    ("\nExpanded Security Maintenance for Applications is not enabled.\n\nEnable ESM Apps to receive additional "
+     "future security updates.\nSee https://ubuntu.com/esm or run: sudo pro status\n", {"pending": 0, "security": 0}),
+    ("", {"pending": 0, "security": 0}),
+    ("5 additional security updates can be applied with ESM Apps.\n", {"pending": 0, "security": 0}),
+    ("È possibile applicare 82 aggiornamenti immediatamente.\n", None),               # another language: do not guess
+])
+def test_updates_available_summary(text, expected):
+    assert Local.parse_updates_available(text) == expected
+
+
+def test_newer_kernel():
+    assert Local.newer_kernel("6.8.0-142-generic", ["6.8.0-142-generic", "6.8.0-155-generic"]) == "6.8.0-155-generic"
+    assert Local.newer_kernel("6.8.0-155-generic", ["6.8.0-142-generic", "6.8.0-155-generic"]) is None
+    assert Local.newer_kernel("6.8.0-99-generic", ["6.8.0-99-generic", "6.8.0-100-generic"]) == "6.8.0-100-generic"  # not alphabetical
+    assert Local.newer_kernel("6.1.0-28-amd64", ["6.1.0-28-amd64", "6.1.0-30-amd64"]) == "6.1.0-30-amd64"            # Debian
+    assert Local.newer_kernel("6.11.4-301.fc41.x86_64", ["6.11.4-301.fc41.x86_64", "6.12.1-200.fc41.x86_64",
+                                                         "0-rescue-0123abcd"]) == "6.12.1-200.fc41.x86_64"          # Fedora
+    assert Local.newer_kernel("6.6.10-microsoft", ["6.8.0-155-generic"]) is None    # /boot is not this kernel's: no idea
+
+
+def test_local_updates_like_in_a_container(tmp_path):
+    proc, boot = tmp_path / "proc", tmp_path / "boot"
+    (proc / "sys" / "kernel").mkdir(parents=True)
+    (proc / "sys" / "kernel" / "osrelease").write_text("6.8.0-142-generic\n")
+    boot.mkdir()
+    for v in ("6.8.0-142-generic", "6.8.0-155-generic"):
+        (boot / f"vmlinuz-{v}").write_text("")
+    (tmp_path / "updates-available").write_text(UBUNTU_24)
+    src = Local(str(proc), str(tmp_path), reboot_file=str(tmp_path / "no-run" / "reboot-required"),
+                apt_check="/nonexistent", updates_file=str(tmp_path / "updates-available"), boot_dir=str(boot))
+    u = src.updates()
+    assert (u["pending"], u["security"], u["reboot_required"]) == (82, 6, True)
+    assert u["reboot_reason"] == "kernel 6.8.0-155-generic is installed, 6.8.0-142-generic is running"
+    assert u["reboot_since"] == pytest.approx((boot / "vmlinuz-6.8.0-155-generic").stat().st_ctime)
+    (boot / "vmlinuz-6.8.0-142-generic").unlink()      # rebooted into 155 and the old one was removed
+    (proc / "sys" / "kernel" / "osrelease").write_text("6.8.0-155-generic\n")
+    u = src.updates()
+    assert u["reboot_required"] is False and u["reboot_since"] is None and u["reboot_reason"] is None
+
+
+def test_local_reboot_file_with_packages(tmp_path):
+    (tmp_path / "reboot-required").write_text("*** System restart required ***\n")
+    (tmp_path / "reboot-required.pkgs").write_text("linux-image-6.8.0-151-generic\nlinux-base\nlibc6\ndbus\n")
+    src = Local(str(tmp_path / "proc"), str(tmp_path), reboot_file=str(tmp_path / "reboot-required"),
+                apt_check="/nonexistent", updates_file=str(tmp_path / "none"), boot_dir=str(tmp_path / "noboot"))
+    u = src.updates()
+    assert u["reboot_required"] and u["reboot_reason"] == "waiting: a new kernel, dbus, libc6" and u["pending"] == 0

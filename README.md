@@ -19,6 +19,7 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
+  <a href="#what-terrarium-sees">What it sees</a> ·
   <a href="#how-to-read-the-garden">How to read it</a> ·
   <a href="#data-sources">Data sources</a> ·
   <a href="#configuration">Configuration</a> ·
@@ -79,7 +80,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.0.0/terrarium_garden-1.0.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.1.0/terrarium_garden-1.1.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -93,6 +94,32 @@ python -m terrarium --demo trouble
 
 Terrarium has no authentication of its own and listens on `127.0.0.1`. To see it from elsewhere,
 publish it through a reverse proxy with authentication (see [Security](#security)).
+
+## What Terrarium sees
+
+There is nothing to list by hand: Terrarium watches **the machine it runs on** and draws whatever it
+can read. A part it cannot read is simply left out of the picture, never guessed.
+
+| Part of the garden | Where it comes from | What you do |
+|---|---|---|
+| Weather, wind, mist, pond | The host's `/proc` and the disk | Nothing (in Docker: mount `/proc` read-only, as the Compose file does) |
+| Plants | **Every** container of the Docker host, grouped by Compose project; health from your healthchecks | Give it the Docker API (`DOCKER_URL`), read-only through the proxy in the Compose file |
+| Dormant plants | Containers you stopped on purpose | Label them `terrarium.parked=true`, or list them in `TERRARIUM_PARKED` |
+| Butterflies | The websites you list, checked every minute | `TERRARIUM_SITES=https://a.example,https://b.example` |
+| Weeds and thistles | Pending updates: `apt-check` on the host, or Ubuntu's login-banner summary | Nothing on the host; in Docker mount `/var/lib/update-notifier` read-only (Ubuntu) |
+| The reboot sign | `/var/run/reboot-required`, and a newer kernel in `/boot` than the running one | Nothing on the host; in Docker mount `/boot` read-only |
+| Sun and moon | Your coordinates | `TERRARIUM_LAT` / `TERRARIUM_LON` (optional) |
+
+So in practice:
+
+- **Docker host** — the release's `docker-compose.yml` already has every mount above. Set timezone,
+  location and sites, `docker compose up -d`, done. New containers appear as new plants by themselves.
+- **Directly on a host** — `terrarium` reads everything except containers; add `DOCKER_URL` for those.
+- **You already run Prometheus** — `PROMETHEUS_URL` and Terrarium takes everything from your exporters
+  instead, and it can draw a server other than the one it runs on (see [Data sources](#data-sources)).
+
+Inside a container Terrarium never sees `/` or `/run` (the Docker socket lives there): only the
+read-only paths above, as an unprivileged user.
 
 ## How to read the garden
 
@@ -110,7 +137,7 @@ publish it through a reverse proxy with authentication (see [Security](#security
 | 💧 Pond | **Disk** usage (overflows above 80%) |
 | 🦋 Butterflies / fireflies | **Websites** that answer; a grey one on the path is a site that is down |
 | 🌿 Weeds, 🟣 thistles | Pending **package updates** (one weed per four), thistles are **security** updates |
-| 🪧 Sign | A **reboot is required**, with how many days it has been waiting |
+| 🪧 Sign | A **reboot is required**, with how many days it has been waiting and why (hover it) |
 | 🐌 Snails | Containers outside any project: test runs, `docker run` |
 | 🌙 Sky | The **real** sun, night and moon phase for your location |
 
@@ -136,7 +163,7 @@ example the host from Prometheus and the containers from the Docker API: `DOCKER
 
 | Source | Enable with | Gives |
 |---|---|---|
-| Local | the default when `PROMETHEUS_URL` is not set | CPU, load, memory, network, disk, uptime, apt updates, reboot flag |
+| Local | the default when `PROMETHEUS_URL` is not set | CPU, load, memory, network, disk, uptime, updates, reboot flag (see [What Terrarium sees](#what-terrarium-sees)) |
 | Docker API | `DOCKER_URL` | Containers with health, restarts, exit codes and Compose project |
 | Prometheus-compatible | `PROMETHEUS_URL`, `PROMETHEUS_SELECTOR` | Host, containers, sites and updates from exporters (below) |
 | Website checks | `TERRARIUM_SITES` | Up/down and response time, checked every minute |
@@ -169,6 +196,8 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `TERRARIUM_SITES` | — | Comma-separated URLs to check every minute |
 | `TERRARIUM_PROC` / `TERRARIUM_DISK_PATH` | `/proc` / `/` | Where to read the host from (for containers) |
 | `TERRARIUM_REBOOT_FILE` | `/var/run/reboot-required` | The file whose presence means a reboot is needed |
+| `TERRARIUM_UPDATES_FILE` | `/var/lib/update-notifier/updates-available` | Ubuntu's update summary, used when `apt-check` is not available |
+| `TERRARIUM_BOOT_DIR` | `/boot` | Installed kernels: a newer one than the running kernel puts up the reboot sign |
 | `TERRARIUM_LOG` | `INFO` | Log level |
 
 `terrarium --help` lists the command-line flags.

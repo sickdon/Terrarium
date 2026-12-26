@@ -28,7 +28,8 @@ A *snapshot* is a plain dict produced by a source (see ``terrarium.sources``)::
       ],
       "sites": [{"url": "https://example.org", "up": True, "latency_s": 0.12}],   # or None
       "updates": {"pending": 12, "security": 1, "reboot_required": True,
-                  "reboot_since": 1766000000},                               # or None
+                  "reboot_since": 1766000000,                                # or None
+                  "reboot_reason": "kernel 6.8.0-155 is installed, …"},      # optional
     }
 
 ``build()`` returns the JSON the browser draws. Keeping the mapping here (and not in JS) means every
@@ -155,6 +156,7 @@ def _updates(u: dict | None, now: float) -> dict | None:
         "reboot_required": bool(u.get("reboot_required")),
         "reboot_days": days,
         "reboot_days_capped": bool(days is not None and days >= REBOOT_MEMORY_DAYS),
+        "reboot_reason": str(u["reboot_reason"])[:160] if u.get("reboot_required") and u.get("reboot_reason") else None,
     }
 
 

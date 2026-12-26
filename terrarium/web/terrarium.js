@@ -971,6 +971,7 @@
           rows: [["Security updates", String(u.security)], ["Drawn as", `${u.weeds} weed${u.weeds === 1 ? "" : "s"} (1 per ${4} updates) + ${u.thistles} thistle${u.thistles === 1 ? "" : "s"}`]] };
       case "sign":
         return { title: "Reboot required", pill: [u.reboot_days == null ? "pending" : (u.reboot_days_capped ? "30+ days" : `${u.reboot_days} days`), "warn"],
+          rows: u.reboot_reason ? [["Why", u.reboot_reason]] : [],
           note: "Installed updates (often a new kernel) wait for a reboot. The sign goes away after it." };
       case "snail":
         return { title: h.name, mono: true, sub: "Snail = a container outside any project", note: "One-off containers, test runs and plain docker run." };

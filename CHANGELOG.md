@@ -7,6 +7,24 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-26
+
+### Added
+
+- Weeds, thistles and the reboot sign now work in the Docker image too. Terrarium reads Ubuntu's
+  update summary (`/var/lib/update-notifier/updates-available`, the text of the login banner) when
+  `apt-check` is not available, and puts up the reboot sign when `/boot` has a newer kernel than the
+  running one. The Compose file mounts both folders read-only; `/run` stays out of reach.
+- The reboot sign's hover card says why: which kernel is waiting, and which other packages
+  (from `/var/run/reboot-required.pkgs`).
+- New settings `TERRARIUM_UPDATES_FILE` and `TERRARIUM_BOOT_DIR`.
+- README: a "What Terrarium sees" section that explains where each part of the garden comes from.
+
+### Changed
+
+- When both are known, the reboot sign counts its days from the oldest reason, usually the day the
+  new kernel was installed.
+
 ## [1.0.0] - 2026-12-26
 
 The first public release.
@@ -32,5 +50,6 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/sickdon/Terrarium/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/sickdon/Terrarium/releases/tag/v1.0.0

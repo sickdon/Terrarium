@@ -10,6 +10,8 @@ services:
     environment:
       TERRARIUM_PROC: /host/proc
       TERRARIUM_DISK_PATH: /data          # the volume lives on the host's Docker disk: its size is that disk
+      TERRARIUM_UPDATES_FILE: /host/update-notifier/updates-available   # Ubuntu: weeds and thistles
+      TERRARIUM_BOOT_DIR: /host/boot      # a newer kernel than the running one = the reboot sign
       DOCKER_URL: http://docker-proxy:2375
       TERRARIUM_TZ: Europe/Rome          # the diary closes its days at local midnight
       TERRARIUM_LAT: "41.9"              # sun and moon positions (optional)
@@ -17,8 +19,12 @@ services:
       # TERRARIUM_SITES: https://example.org,https://shop.example.org
       # TERRARIUM_PARKED: staging-web-1   # containers you stopped on purpose
     volumes:
-      - /proc:/host/proc:ro               # CPU, memory, load and uptime of the host (never mount / itself:
-      - terrarium-data:/data              # it would expose the Docker socket under /run)
+      - /proc:/host/proc:ro               # CPU, memory, load and uptime of the host (never mount / or /run:
+      - terrarium-data:/data              # the Docker socket lives under /run)
+      # Optional, read-only. Ubuntu only (remove it elsewhere): the update summary of the login banner
+      - /var/lib/update-notifier:/host/update-notifier:ro
+      # Optional, read-only: only the kernel file names and dates are used, to notice a pending reboot
+      - /boot:/host/boot:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

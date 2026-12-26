@@ -1,11 +1,18 @@
 """Read the host directly from /proc (Linux), with no exporter to install.
 
-Inside a container, mount the host's /proc and / read-only and point TERRARIUM_PROC and
-TERRARIUM_DISK_PATH at them (see docker-compose.example.yml).
+Inside a container, mount the host's /proc read-only and point TERRARIUM_PROC at it (see
+docker-compose.example.yml). Updates and the reboot flag come from, in this order:
+
+- apt-check, when Terrarium runs on the host itself (Debian/Ubuntu);
+- Ubuntu's summary in /var/lib/update-notifier/updates-available (the text of the login banner),
+  which a container can read from a read-only mount of that folder;
+- /var/run/reboot-required on the host, and in any case a newer kernel in /boot than the running one:
+  a container cannot see /run safely (the Docker socket is there), but it can see /boot read-only.
 """
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import threading
 import time
@@ -16,11 +23,14 @@ class Local:
     name = "local"
 
     def __init__(self, proc: str = "/proc", disk_path: str = "/", reboot_file: str = "/var/run/reboot-required",
-                 apt_check: str = "/usr/lib/update-notifier/apt-check"):
+                 apt_check: str = "/usr/lib/update-notifier/apt-check",
+                 updates_file: str = "/var/lib/update-notifier/updates-available", boot_dir: str = "/boot"):
         self.proc = Path(proc)
         self.disk_path = disk_path
         self.reboot_file = Path(reboot_file)
         self.apt_check = apt_check
+        self.updates_file = Path(updates_file)
+        self.boot_dir = Path(boot_dir)
         self._lock = threading.Lock()
         self._cpu_prev: tuple[float, float] | None = None
         self._net_prev: tuple[float, float] | None = None
@@ -120,27 +130,108 @@ class Local:
         return out
 
     def updates(self) -> dict | None:
-        """Debian/Ubuntu: apt-check (at most once an hour) and /var/run/reboot-required."""
+        """Pending updates and the reboot flag. None when neither is known."""
+        out = self._apt_check() or self._updates_file()
+        since, waiting, flagged = [], [], False
+        try:
+            if self.reboot_file.exists():
+                flagged = True
+                since.append(self.reboot_file.stat().st_mtime)
+                pkgs = self.reboot_file.with_name(self.reboot_file.name + ".pkgs")
+                waiting = sorted({x.strip() for x in pkgs.read_text().split()} - {"linux-base"}) if pkgs.exists() else []
+        except OSError:
+            pass
+        kernel = self._kernel()
+        reasons = []
+        if kernel:
+            new, installed_at = kernel
+            since.append(installed_at)
+            reasons.append(f"kernel {new} is installed, {self._running_kernel()} is running")
+            waiting = [n for n in waiting if not n.startswith("linux-image")]
+        elif any(n.startswith("linux-image") for n in waiting):
+            waiting = ["a new kernel"] + [n for n in waiting if not n.startswith("linux-image")]
+        if waiting:
+            reasons.append(("also waiting: " if kernel else "waiting: ") + ", ".join(waiting))
+        elif flagged and not kernel:
+            reasons.append("the system asks for it")
+        if out is None and not reasons:
+            return None
+        out = dict(out or {"pending": 0, "security": 0})
+        out["reboot_required"] = bool(reasons)
+        out["reboot_since"] = min(since) if since else None
+        out["reboot_reason"] = "; ".join(reasons) or None
+        return out
+
+    def _apt_check(self) -> dict | None:
+        """apt-check on the host, at most once an hour (it takes a few seconds)."""
         with self._lock:
             when, cached = self._updates
-            if time.time() - when < 3600 and cached is not None:
-                out = dict(cached)
-            else:
-                out = None
-                if os.path.exists(self.apt_check):
-                    try:
-                        r = subprocess.run([self.apt_check], capture_output=True, text=True, timeout=120)
-                        pending, security = (int(x) for x in r.stderr.strip().split(";")[:2])
-                        out = {"pending": pending, "security": security}
-                    except (OSError, ValueError, subprocess.SubprocessError):
-                        out = None
-                self._updates = (time.time(), out)
-        if out is None and not self.reboot_file.exists():
-            return None
-        out = out or {"pending": 0, "security": 0}
+            if time.time() - when < 3600:
+                return dict(cached) if cached else None
+            out = None
+            if os.path.exists(self.apt_check):
+                try:
+                    r = subprocess.run([self.apt_check], capture_output=True, text=True, timeout=120)
+                    pending, security = (int(x) for x in r.stderr.strip().split(";")[:2])
+                    out = {"pending": pending, "security": security}
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    out = None
+            self._updates = (time.time(), out)
+            return dict(out) if out else None
+
+    def _updates_file(self) -> dict | None:
         try:
-            out["reboot_required"] = self.reboot_file.exists()
-            out["reboot_since"] = self.reboot_file.stat().st_mtime if out["reboot_required"] else None
+            return self.parse_updates_available(self.updates_file.read_text(errors="replace"))
         except OSError:
-            out["reboot_required"] = False
-        return out
+            return None
+
+    @staticmethod
+    def parse_updates_available(text: str) -> dict | None:
+        """Counts from Ubuntu's login-banner summary, in English.
+
+        Returns None when the text has numbers we cannot read (another language): better nothing
+        than a wrong number. No numbers at all means no pending updates.
+        """
+        t = " ".join(text.split())
+        t = re.sub(r"\d+ additional security updates? can be applied with ESM \w+\.?", "", t)  # needs Ubuntu Pro
+        m = re.search(r"(\d+) (?:updates?|packages?) can be (?:applied immediately|updated)", t)
+        if m:
+            s = (re.search(r"(\d+) of these updates (?:is|are) (?:an? )?(?:standard )?security updates?", t)
+                 or re.search(r"(\d+) updates? (?:is|are) (?:an? )?security updates?", t))
+            return {"pending": int(m.group(1)), "security": int(s.group(1)) if s else 0}
+        return None if re.search(r"\d", t) else {"pending": 0, "security": 0}
+
+    def _running_kernel(self) -> str:
+        try:
+            return (self.proc / "sys" / "kernel" / "osrelease").read_text().strip()
+        except OSError:
+            return os.uname().release
+
+    def _kernel(self) -> tuple[str, float] | None:
+        """(newest kernel, when it was installed) if /boot has a newer kernel than the running one."""
+        try:
+            names = [n for n in os.listdir(self.boot_dir) if n.startswith("vmlinuz-")]
+        except OSError:
+            return None
+        new = self.newer_kernel(self._running_kernel(), [n[len("vmlinuz-"):] for n in names])
+        if not new:
+            return None
+        try:
+            return new, (self.boot_dir / f"vmlinuz-{new}").stat().st_ctime
+        except OSError:
+            return None
+
+    @staticmethod
+    def newer_kernel(running: str, installed: list[str]) -> str | None:
+        """The newest installed kernel if it is newer than the running one.
+
+        Only when the running kernel is itself in the list: otherwise /boot belongs to something else
+        (a VM with an external kernel, WSL, Docker Desktop) and we cannot tell.
+        """
+        def key(v: str):
+            return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.split(r"(\d+)", v) if x]
+        vers = [v for v in installed if v[:1].isdigit() and "rescue" not in v]
+        if running not in vers:
+            return None
+        newest = max(vers, key=key)
+        return newest if key(newest) > key(running) else None

@@ -73,5 +73,6 @@ class Demo:
             "sites": sites,
             "updates": {"pending": {"calm": 3, "busy": 17, "storm": 26, "trouble": 41}[self.scenario],
                         "security": {"calm": 0, "busy": 1, "storm": 2, "trouble": 3}[self.scenario],
-                        "reboot_required": self.scenario != "calm", "reboot_since": now - 9 * 86400},
+                        "reboot_required": self.scenario != "calm", "reboot_since": now - 9 * 86400,
+                        "reboot_reason": "kernel 6.8.0-58-generic is installed, 6.8.0-51-generic is running"},
         }

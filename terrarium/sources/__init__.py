@@ -10,6 +10,9 @@ provider, so you can mix them: host from /proc, containers from Docker, sites fr
   TERRARIUM_PARKED=staging-web-1,...       containers stopped on purpose
   TERRARIUM_SITES=https://a.example,...    built-in website checks
   TERRARIUM_PROC=/proc  TERRARIUM_DISK_PATH=/   the local host (default when no Prometheus)
+  TERRARIUM_UPDATES_FILE=/var/lib/update-notifier/updates-available   Ubuntu's update summary
+  TERRARIUM_BOOT_DIR=/boot                 installed kernels, to notice a pending reboot
+  TERRARIUM_REBOOT_FILE=/var/run/reboot-required
 """
 from __future__ import annotations
 
@@ -75,7 +78,9 @@ def from_env(env: dict | None = None) -> Composite:
         providers.update(host=prom, containers=prom, sites=prom, updates=prom)
     else:
         local = Local(env.get("TERRARIUM_PROC", "/proc"), env.get("TERRARIUM_DISK_PATH", "/"),
-                      env.get("TERRARIUM_REBOOT_FILE", "/var/run/reboot-required"))
+                      env.get("TERRARIUM_REBOOT_FILE", "/var/run/reboot-required"),
+                      updates_file=env.get("TERRARIUM_UPDATES_FILE", "/var/lib/update-notifier/updates-available"),
+                      boot_dir=env.get("TERRARIUM_BOOT_DIR", "/boot"))
         providers.update(host=local, updates=local)
     if env.get("DOCKER_URL"):
         parked = {x.strip() for x in env.get("TERRARIUM_PARKED", "").split(",") if x.strip()}

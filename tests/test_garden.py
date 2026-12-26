@@ -50,7 +50,11 @@ def test_updates_weeds_and_reboot_sign():
     u = g["updates"]
     assert (u["weeds"], u["thistles"], u["reboot_days"], u["reboot_days_capped"]) == (10, 3, 5, False)
     g = garden.build({"updates": {"pending": 0, "security": 0, "reboot_required": True, "reboot_since": now - 40 * 86400}}, now=now)
-    assert g["updates"]["reboot_days_capped"] and g["updates"]["weeds"] == 0
+    assert g["updates"]["reboot_days_capped"] and g["updates"]["weeds"] == 0 and g["updates"]["reboot_reason"] is None
+    g = garden.build({"updates": {"pending": 0, "security": 0, "reboot_required": True, "reboot_reason": "kernel x"}}, now=now)
+    assert g["updates"]["reboot_reason"] == "kernel x"
+    g = garden.build({"updates": {"pending": 0, "security": 0, "reboot_required": False, "reboot_reason": "stale"}}, now=now)
+    assert g["updates"]["reboot_reason"] is None
 
 
 def test_build_and_summary():
