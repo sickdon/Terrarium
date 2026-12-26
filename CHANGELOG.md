@@ -7,6 +7,24 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
+### Changed
+
+- **Every plant of a species now looks the same.** Before, two tulips could differ in colour,
+  height, flower size and leaves, because all of them came from the container's name and age. Now
+  each species has one realistic look: red tulips, pink roses, white daisies, yellow sunflowers,
+  purple lavender, blue hydrangeas, cacti with a magenta flower. Only the status changes a plant
+  (open flower, bud, half open, sick, wilted, dormant). A container keeps its species.
+- More detailed flowers: tulip cups, roses with sepals, daisy and sunflower buds that show their
+  petals, lavender as a clump of three spikes, hydrangea mopheads, cactus flowers.
+- The greenhouse thumbnails use the same colours and heights per species.
+- The age of a container is no longer drawn as the height of its plant; it is in the hover card.
+
+### Fixed
+
+- The "All gardens" link showed on a page with a single garden.
+
 ## [1.2.1] - 2026-12-26
 
 ### Security
@@ -86,7 +104,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/sickdon/Terrarium/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/sickdon/Terrarium/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/sickdon/Terrarium/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/sickdon/Terrarium/compare/v1.0.0...v1.1.0

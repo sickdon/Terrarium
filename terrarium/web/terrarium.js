@@ -169,7 +169,6 @@
   const PETALS = [["#ff8a95", "#e84a5f", "#a8283d"], ["#ffc46b", "#ff9f1c", "#c46d00"], ["#fff07a", "#ffd23f", "#c9a218"],
     ["#e0b3ff", "#c77dff", "#8a4fc4"], ["#a3e7ff", "#4cc9f0", "#1f8fb8"], ["#ffb3d1", "#ff70a6", "#c43f78"],
     ["#ffffff", "#ecebe4", "#b9b6a8"], ["#ff9e7a", "#ff6b35", "#c2421a"]];
-  const SPECIES = ["daisy", "tulip", "sunflower", "rose", "lavender", "bush", "cactus"];
   const SICK = "#a59f8a";
 
   // ================================================================== layout
@@ -421,13 +420,50 @@
   }
 
   // ================================================================== plants
-  function petals(p, status) {
-    const pal = PETALS[(p.seed >>> 3) % PETALS.length];
-    if (status === "sick") return pal.map((c) => mix(c, SICK, .62));
-    if (status === "wilted") return ["#9a7148", "#7b5531", "#553820"];
-    if (status === "dormant") return ["#c3cfae", "#9fb08a", "#76875f"];
+  // Every plant of a species looks the same: one colour, one height, one set of leaves. Only the
+  // status changes it (open flower, bud, half open, sick, wilted, dormant). The species comes from the
+  // container's name, so a container keeps its flower across visits. Its age is in the hover card.
+  const FLORA = {
+    tulip: { h: 27, stem: 1, pal: ["#ff8f8f", "#e63946", "#b3172e", "#7a0d1f"],
+      leaves: [[0, -1, 11], [0, 1, 10], [1, -1, 7], [8, 1, 7]] },
+    rose: { h: 31, stem: 1, pal: ["#ffc2d6", "#f2649a", "#c22e6b", "#86164a"], thorns: true,
+      leaves: [[2, -1, 4], [9, 1, 5], [15, -1, 5], [21, 1, 4]] },
+    daisy: { h: 22, stem: 1, pal: ["#ffffff", "#f3f1e7", "#cfcab8", "#a8a290"],
+      leaves: [[0, -1, 6], [0, 1, 6], [1, -1, 4], [1, 1, 4], [9, 1, 3]] },
+    sunflower: { h: 40, stem: 2, pal: ["#fff27a", "#ffd23f", "#e0a116", "#a86e08"],
+      leaves: [[6, -1, 8], [13, 1, 8], [21, -1, 7], [28, 1, 6]] },
+    lavender: { h: 26, stem: 1, pal: ["#d7b8ff", "#a77be8", "#7b4fc4", "#55308f"],
+      leaves: [[0, -1, 4], [0, 1, 4], [1, -1, 3], [1, 1, 3], [4, -1, 3], [5, 1, 3]] },
+    bush: { h: 0, pal: ["#bcdcff", "#7eb3f2", "#4f86d1", "#335fa3"] },          // a hydrangea
+    cactus: { h: 22, pal: ["#ffb3e6", "#f05bc4", "#b8308f", "#7d1a60"] },
+  };
+  const SPECIES = ["daisy", "tulip", "sunflower", "rose", "lavender", "bush", "cactus"];   // by seed: never reorder
+
+  // open flowers, buds and half-open buds: a b c d = light to dark petals, g h = sepal greens
+  const SPRITES = {
+    tulip: {
+      open: ["..a...a..", ".ab.a.bc.", ".abbabbc.", "aabbabbcc", "abbbabbcc", "abbbabbcd", "abbbbbccd", ".bbbbbcd.", "..bbccd..", "...ccd..."],
+      half: [".a...a.", ".ab.bc.", "aabbbcc", "abbabcc", "abbabcd", "abbbbcd", ".bbbcd.", "..bcd..", "...d..."],
+      bud: ["..a..", ".aab.", ".abc.", "aabcc", "abbcd", "abbcd", ".bcd.", "..d.."],
+    },
+    rose: {
+      open: ["..abbba..", ".abccccb.", "abcaabccb", "bcabbacdb", "bcbcdbacb", "bcbddbcdb", ".bccbccb.", "..bcccb..", ".h.ddd.h.", "..hg.gh.."],
+      half: ["..ab...", ".abbcb.", "abcacbc", "abccbcd", ".bcccd.", "hgbcdgh", ".h.g.h."],
+      bud: [".ab..", "abbc.", "abccd", ".bcd.", ".hgh.", "h.g.h"],
+    },
+  };
+  function sprite(g, rows, x, y, map) {
+    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (map[row[i]]) px(g, x + i, y + j, map[row[i]]); });
+  }
+
+  // colours of one species for one status
+  function tint(pal, st) {
+    if (st === "sick") return pal.map((c) => mix(c, SICK, .6));
+    if (st === "wilted") return ["#b08a5a", "#8f6a3e", "#6e4c28", "#4f3418"];
+    if (st === "dormant") return pal.map((c) => mix(c, "#c9d3b8", .7));
     return pal;
   }
+  const GREENS = { a: ["#6cc24f", "#368a35"], sick: ["#bdb055", "#8f8633"], wilted: ["#a07a48", "#7a5530"], dormant: ["#a9bd92", "#7f9868"] };
 
   function leaf(g, x, y, side, len, light, dark) {
     for (let j = 0; j < len; j++) {
@@ -438,97 +474,72 @@
     }
   }
 
-  const TULIP = [".a..b..a.", ".aa.b.ab.", "aaa.bbabb", "aaaabbbbb", "aaaabbbbc", "aaaabbbcc", ".aaabbcc.", "..abbcc..", "...bcc..."];
-  const TULIP_M = [".a.a.a.", "aa.ab.b", "aaaabbb", "aaaabbc", "aaabbcc", ".abbcc.", "..bcc.."];
-  const TULIP_S = [".a.b.", "aaabb", "aabbc", ".bbc."];
-  const ROSE = ["...aab...", "..abbab..", ".abcccbb.", "abccaacbb", "abcabccbb", ".bccbcbb.", ".bbcccbc.", "..bbbbc..", "...ccc..."];
-  const ROSE_M = ["..aab..", ".abaab.", "abccbab", "abcacbb", ".bbcab.", ".bbbbc.", "..ccc.."];
-  const ROSE_S = [".ab.", "abcb", "bccb", ".bb."];
-  function sprite(g, rows, x, y, pal) {
-    const map = { a: pal[0], b: pal[1], c: pal[2] };
-    rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (map[row[i]]) px(g, x + i, y + j, map[row[i]]); });
-  }
-
-  function flowerHead(g, kind, x, y, s, pal, status, t, seedv) {
-    // returns the top y of the head (for markers)
-    const open = status === "blooming" || status === "sick";
-    if (!open) {                                               // closed or half-open bud
-      const half = status === "starting", dormant = status === "dormant";
-      px(g, x - 2, y - 2, "#3f8f3a", 5, 2); px(g, x - 2, y - 3, "#56a84a"); px(g, x + 2, y - 3, "#56a84a");
-      const bw = half ? 5 : 3, bh = half ? 5 : (dormant ? 3 : 5);
-      px(g, x - (bw >> 1), y - 2 - bh, pal[1], bw, bh);
-      px(g, x - (bw >> 1), y - 2 - bh, pal[0], 1, bh - 1);
-      px(g, x, y - 3 - bh, pal[0]);
-      if (half) { px(g, x - 3, y - 6, pal[1]); px(g, x + 3, y - 6, pal[1]); }
-      px(g, x - 1, y - 3, "#56a84a", 3, 1);
-      return y - 4 - bh;
-    }
-    if (kind === "tulip") {
-      const rows = s > 4 ? TULIP : (s > 2 ? TULIP_M : TULIP_S), w = rows[0].length;
-      sprite(g, rows, x - (w >> 1), y - rows.length, pal);
-      return y - rows.length - 1;
-    }
-    if (kind === "rose") {
-      const rows = s > 4 ? ROSE : (s > 2 ? ROSE_M : ROSE_S), w = rows[0].length;
-      sprite(g, rows, x - (w >> 1), y - rows.length + 1, pal);
-      px(g, x - 2, y + 1, "#3f8f3a", 2, 1); px(g, x + 1, y + 1, "#3f8f3a", 2, 1);
-      return y - rows.length;
-    }
-    // daisy and sunflower: radial petals around a centre
-    const big = kind === "sunflower";
-    const r = big ? s + 3 : s;
-    const cy = y - r;
-    const centre = big ? ["#7a4a22", "#4a2a12"] : ["#ffe066", "#d49a1e"];
-    const pet = big && status !== "sick" ? ["#fff07a", "#ffd23f", "#d9a21a"] : pal;
-    const count = big ? 14 : 8;
+  // radial head (daisy, sunflower): r = radius, n = petals
+  function radial(g, x, cy, r, n, pet, centre, seeds) {
     for (let dy = -r - 1; dy <= r + 1; dy++)
       for (let dx = -r - 1; dx <= r + 1; dx++) {
         const d = Math.sqrt(dx * dx + dy * dy);
         if (d > r + .5) continue;
-        const inner = r * (big ? .52 : .38);
+        const inner = r * (seeds ? .5 : .36);
         if (d <= inner) {
-          const dots = big && ((dx * 3 + dy * 5) & 3) === 0;
-          px(g, x + dx, cy + dy, dots ? "#2e1a0a" : (dx + dy < 0 ? centre[0] : centre[1]));
+          const dot = seeds && ((dx * 3 + dy * 5) & 3) === 0;
+          px(g, x + dx, cy + dy, dot ? "#2e1a0a" : (dx + dy < 0 ? centre[0] : centre[1]));
           continue;
         }
-        const ang = Math.atan2(dy, dx);
-        if (Math.cos(ang * count) < -.25 && d > inner + 1) continue;        // gaps between petals
-        const tone = dx + dy < -1 ? pet[0] : (dx + dy > 2 ? pet[2] : pet[1]);
-        px(g, x + dx, cy + dy, tone);
+        if (Math.cos(Math.atan2(dy, dx) * n) < -.3 && d > inner + 1) continue;   // gaps between petals
+        px(g, x + dx, cy + dy, dx + dy < -1 ? pet[0] : (dx + dy > 2 ? pet[2] : pet[1]));
       }
-    if (status === "sick") { px(g, x + 1, cy + r - 1, "#6a5f45"); px(g, x - r + 1, cy, "#6a5f45"); }
-    if (status === "blooming" && !reduced && Math.sin(t * 1.3 + seedv) > .96) px(g, x + r + 1, cy - r - 1, "#ffffff");
-    return cy - r - 2;
+  }
+
+  // the head of a flowering species on top of its stem; returns its top y
+  function head(g, kind, x, y, st, pal, t, phase) {
+    const map = { a: pal[0], b: pal[1], c: pal[2], d: pal[3], g: "#56a84a", h: "#2f7a32" };
+    const open = st === "blooming" || st === "sick", half = st === "starting";
+    if (SPRITES[kind]) {
+      const rows = SPRITES[kind][open ? "open" : (half ? "half" : "bud")];
+      sprite(g, rows, x - (rows[0].length >> 1), y - rows.length + 1, map);
+      if (!open) px(g, x - 1, y + 1, "#2f7a32", 3, 1);                          // the sepals under a bud
+      return y - rows.length;
+    }
+    if (kind === "daisy" || kind === "sunflower") {
+      const big = kind === "sunflower";
+      if (open) {
+        const r = big ? 7 : 5, cy = y - r;
+        radial(g, x, cy, r, big ? 16 : 10, pal, big ? ["#7a4a22", "#4a2a12"] : ["#ffe066", "#d49a1e"], big);
+        if (st === "blooming" && !reduced && Math.sin(t * 1.3 + phase) > .97) px(g, x + r + 1, cy - r - 1, "#ffffff");
+        return cy - r - 2;
+      }
+      const r = big ? (half ? 5 : 4) : (half ? 4 : 3), cy = y - r;           // a green calyx, petals peeking out
+      const tip = st === "dormant" ? pal[2] : pal[1], n = half ? 10 : 6;
+      for (let k = 0; k < n; k++) {                                              // petal tips around it
+        const an = (k / n) * Math.PI * 2 - Math.PI / 2, rr = r + (half ? 1.6 : .8);
+        px(g, x + Math.round(Math.cos(an) * rr), cy + Math.round(Math.sin(an) * rr * (half ? 1 : .8)), tip, half ? 2 : 1, 1);
+      }
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        const d = dx * dx + dy * dy;
+        if (d > r * r + 1) continue;
+        const stripe = ((dx + 9) % 3 === 0) && d < r * r - 1;                    // sepal lines
+        px(g, x + dx, cy + dy, stripe ? "#2f7a32" : (dx + dy < 0 ? "#7fcf5a" : "#3f8f3a"));
+      }
+      if (big) px(g, x - 1, cy - 1, half ? "#e0a116" : "#2f7a32", 2, 2);         // a sunflower shows its disc
+      return cy - r - 3;
+    }
+    return y;
   }
 
   function drawPlant(g, P, t, wind) {
-    const p = P.p, st = p.status, r = prng(p.seed);
-    const kind = SPECIES[p.seed % SPECIES.length];
-    const pal = petals(p, st);
-    const grow = clamp(p.growth == null ? 1 : p.growth, 0, 1);
-    let h = Math.round((12 + grow * 34) * (.85 + r() * .3));
-    if (kind === "bush") h = Math.round(h * .5);
-    if (kind === "cactus") h = Math.round(h * .55);
-    if (st === "dormant") h = Math.max(7, Math.round(h * .4));
-    const wilted = st === "wilted", sick = st === "sick";
-    const stemC = wilted ? ["#8a6a40", "#6b4a2a"] : (st === "dormant" ? ["#8fa678", "#6f8a5c"] : (sick ? ["#8f9a48", "#6f7a34"] : ["#4f9a3f", "#2d6a2f"]));
-    const leafC = wilted ? ["#a07a48", "#7a5530"] : (sick ? ["#bdb055", "#8f8633"] : (st === "dormant" ? ["#a9bd92", "#7f9868"] : ["#6cc24f", "#368a35"]));
-    const phase = (p.seed % 628) / 100;
-    const sway = reduced ? 0 : Math.sin(t * (1.1 + wind * 2.4) + phase) * (.6 + wind * 2.4);
-    const x0 = P.x, pts = [];
-    for (let i = 0; i <= h; i++) {
-      const k = i / h;
-      let dx = sway * k * k, dy = 0;
-      if (wilted && k > .4) { const q = (k - .4) * h; dx += q * .85; dy = q ** 1.35 * .3; }
-      if (sick && k > .65) dx += (k - .65) * h * .35;
-      pts.push([x0 + dx, BASE - 2 - i + dy]);
-    }
-    const top = pts[pts.length - 1];
-    let headTop = top[1];
+    const p = P.p, st = p.status;
+    const kind = SPECIES[p.seed % SPECIES.length], F = FLORA[kind];
+    const pal = tint(F.pal, st);
+    const wilted = st === "wilted", sick = st === "sick", dormant = st === "dormant";
+    const leafC = GREENS[wilted ? "wilted" : (sick ? "sick" : (dormant ? "dormant" : "a"))];
+    const stemC = wilted ? ["#8a6a40", "#6b4a2a"] : (dormant ? ["#8fa678", "#6f8a5c"] : (sick ? ["#8f9a48", "#6f7a34"] : ["#4f9a3f", "#2d6a2f"]));
+    const phase = P.x * .09;                                    // the wind travels across the garden
+    const sway = reduced ? 0 : Math.sin(t * (1.1 + wind * 2.4) - phase) * (.6 + wind * 2.4);
+    const x0 = P.x;
 
-    if (kind === "bush") {
-      const rx = Math.round(5 + grow * 9 * (st === "dormant" ? .5 : 1)), ry = Math.round(rx * .78);
-      const cx = Math.round(x0 + sway * .6), cy = BASE - 2 - ry;
+    if (kind === "bush") {                                      // a hydrangea: the same round bush for all
+      const rx = 9, ry = 7, cx = Math.round(x0 + sway * .5), cy = BASE - 2 - ry;
       for (let dy = -ry; dy <= ry; dy++)
         for (let dx = -rx; dx <= rx; dx++) {
           if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1) continue;
@@ -537,65 +548,86 @@
           const dither = ((dx + dy) & 1) && shade === 1 && ((dx * 3 + dy) % 5 === 0);
           px(g, cx + dx, cy + dy, dither ? leafC[0] : [leafC[0], leafC[1], mix(leafC[1], "#1f3f1f", .4)][shade]);
         }
-      const rr = prng(p.seed ^ 77), n = 3 + Math.round(grow * 6);
-      for (let i = 0; i < n; i++) {
-        const bx = cx + Math.round((rr() - .5) * rx * 1.6), by = cy + Math.round((rr() - .6) * ry * 1.4);
-        if (st === "blooming") { px(g, bx, by, pal[1], 2, 2); px(g, bx, by, pal[0]); }
-        else if (st === "green" || st === "starting") px(g, bx, by, "#a8d66a");
-        else if (sick) px(g, bx, by, "#8a7a3a");
+      for (const [fx, fy] of [[-5, -2], [1, -4], [5, 0], [-1, 2], [-6, 3]]) {   // mophead flower clusters
+        const bx = cx + fx, by = cy + fy;
+        if (st === "blooming" || sick) {
+          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+            if (dx * dx + dy * dy > 5) continue;
+            const c = dx + dy < -1 ? pal[0] : (dx + dy > 1 ? pal[2] : (((dx + dy) & 1) ? pal[1] : pal[0]));
+            px(g, bx + dx, by + dy, c);
+          }
+          px(g, bx + 1, by + 1, pal[3]);
+        } else if (st === "green" || st === "starting") {
+          const c = st === "starting" ? mix(pal[1], "#a8d66a", .5) : "#b8e07a";
+          px(g, bx - 1, by, c, 3, 1); px(g, bx, by - 1, c, 1, 3);
+        } else if (wilted) px(g, bx, by, "#6e4c28", 2, 1);
       }
-      headTop = cy - ry - 1;
-      return hit(P, cx - rx - 1, headTop, cx + rx + 1, BASE, headTop, kind);
+      return hit(P, cx - rx - 1, cy - ry - 1, cx + rx + 1, BASE, cy - ry - 1, kind);
     }
 
+    // the stem, bent when wilted or sick
+    const h = F.h, pts = [];
+    for (let i = 0; i <= h; i++) {
+      const k = i / h;
+      let dx = sway * k * k, dy = 0;
+      if (wilted && k > .4) { const q = (k - .4) * h; dx += q * .85; dy = q ** 1.35 * .3; }
+      if (sick && k > .65) dx += (k - .65) * h * .35;
+      pts.push([x0 + dx, BASE - 2 - i + dy]);
+    }
+    const top = pts[pts.length - 1];
+
     if (kind === "cactus") {
-      const body = wilted ? ["#a99a62", "#8d7a4c", "#6b5a34"] : (sick ? ["#a6b07a", "#8a955c", "#6a7442"] : ["#6fc28a", "#3c9a5f", "#24703f"]);
+      const body = wilted ? ["#a99a62", "#8d7a4c", "#6b5a34"] : (sick ? ["#a6b07a", "#8a955c", "#6a7442"] : (dormant ? ["#9cc4a6", "#7aa585", "#5a8366"] : ["#6fc28a", "#3c9a5f", "#24703f"]));
       for (const [sx, sy] of pts) { px(g, sx - 2, sy, body[2]); px(g, sx - 1, sy, body[1]); px(g, sx, sy, body[0]); px(g, sx + 1, sy, body[1]); px(g, sx + 2, sy, body[2]); }
       px(g, top[0] - 1, top[1] - 1, body[1], 3, 1);
-      if (h > 14) {
-        const a = pts[Math.round(h * .45)], b = pts[Math.round(h * .62)];
-        px(g, a[0] - 6, a[1], body[1], 4, 2); px(g, a[0] - 6, a[1] - 5, body[0], 2, 5);
-        px(g, b[0] + 3, b[1], body[1], 4, 2); px(g, b[0] + 5, b[1] - 5, body[0], 2, 5);
-      }
+      const a = pts[10], b = pts[14];
+      px(g, a[0] - 6, a[1], body[1], 4, 2); px(g, a[0] - 6, a[1] - 5, body[0], 2, 5); px(g, a[0] - 7, a[1] - 5, body[2], 1, 6);
+      px(g, b[0] + 3, b[1], body[1], 4, 2); px(g, b[0] + 5, b[1] - 5, body[0], 2, 5); px(g, b[0] + 7, b[1] - 5, body[2], 1, 6);
       for (let i = 2; i < h; i += 3) { px(g, pts[i][0] - 3, pts[i][1], "#e8f0d0"); px(g, pts[i][0] + 3, pts[i][1] - 1, "#e8f0d0"); }
-      if (st === "blooming") { px(g, top[0] - 2, top[1] - 3, pal[1], 5, 2); px(g, top[0] - 1, top[1] - 4, pal[0], 3, 1); px(g, top[0], top[1] - 3, "#ffe066"); headTop = top[1] - 5; }
-      else if (st === "green" || st === "starting") { px(g, top[0], top[1] - 2, "#f7c6d9", 1, 1); headTop = top[1] - 3; }
+      let headTop = top[1] - 2;
+      if (st === "blooming" || sick) {
+        px(g, top[0] - 2, top[1] - 3, pal[1], 5, 2); px(g, top[0] - 1, top[1] - 5, pal[0], 3, 2);
+        px(g, top[0] - 3, top[1] - 4, pal[2]); px(g, top[0] + 3, top[1] - 4, pal[2]); px(g, top[0], top[1] - 3, "#ffe066");
+        headTop = top[1] - 6;
+      } else if (st === "green" || st === "starting") {
+        px(g, top[0] - (st === "starting" ? 1 : 0), top[1] - 3, pal[1], st === "starting" ? 3 : 1, 2); headTop = top[1] - 4;
+      }
       return hit(P, top[0] - 8, headTop - 1, top[0] + 8, BASE, headTop, kind);
     }
 
-    // stem, two pixels wide when tall
-    const thick = h > 20;
-    for (const [sx, sy] of pts) { px(g, sx, sy, stemC[1]); if (thick) px(g, sx + 1, sy, stemC[0]); }
-    // leaves, bigger at the bottom
-    const lastLeaf = kind === "lavender" ? .55 : .78;
-    if (kind !== "lavender" || h > 10) {                         // basal rosette
-      const n = st === "dormant" ? 2 : 4;
-      for (let k = 0; k < n; k++) {
-        const side = k % 2 ? 1 : -1, len = Math.round((4 + grow * 5) * (k < 2 ? 1 : .7));
-        leaf(g, x0 + (side > 0 ? 1 : 0), BASE - 3 - (k >> 1) * 2, side, len, leafC[0], leafC[1]);
+    // stem and leaves (fixed for the species)
+    for (const [sx, sy] of pts) { px(g, sx, sy, stemC[1]); if (F.stem > 1) px(g, sx + 1, sy, stemC[0]); }
+    for (const [at, side, len] of F.leaves) {
+      const [sx, sy] = pts[Math.min(at, h)];
+      leaf(g, sx + (side > 0 && F.stem > 1 ? 1 : 0), at === 0 ? BASE - 3 : sy, side, len, leafC[0], leafC[1]);
+    }
+    if (F.thorns) for (let i = 5; i < h - 4; i += 5) px(g, pts[i][0] + (i % 2 ? 1 : -1), pts[i][1], mix(stemC[1], "#5a2a1a", .5));
+
+    if (kind === "lavender") {                                  // a clump of three spikes, green until they flower
+      const lav = st === "blooming" || sick ? [pal[0], pal[1], pal[2]] : (wilted ? ["#8a6a48", "#6b4a2a", "#553820"]
+        : (st === "starting" ? [mix(pal[1], "#8fbf6a", .45), mix(pal[2], "#6a9a4a", .5), "#6a9a4a"] : ["#a7cf86", "#8fbf6a", "#6a9a4a"]));
+      const spikes = [[0, 1], [-1, .78], [1, .7]];
+      let topY = top[1];
+      for (const [side, f] of spikes) {
+        const hh = Math.round(h * f), sp = [];
+        for (let i = 0; i <= hh; i++) { const k = i / hh; sp.push([pts[Math.min(i, h)][0] + side * Math.round(k * k * 4), BASE - 2 - i + (pts[Math.min(i, h)][1] - (BASE - 2 - Math.min(i, h)))]); }
+        if (side) for (const [sx, sy] of sp.slice(0, Math.round(hh * .6))) px(g, sx, sy, stemC[1]);
+        for (let i = Math.round(hh * .5); i <= hh; i += 2) {
+          const [sx, sy] = sp[i], w = i > hh - 3 ? 0 : 1;
+          px(g, sx - w - 1, sy, lav[2]); px(g, sx - w, sy, lav[1], 1 + w, 1); px(g, sx + 1, sy, lav[0], 1 + w, 1); px(g, sx, sy - 1, lav[1], 2, 1);
+        }
+        topY = Math.min(topY, sp[hh][1]);
       }
+      return hit(P, Math.min(x0, top[0]) - 8, topY - 3, Math.max(x0, top[0]) + 8, BASE, topY - 3, kind);
     }
-    for (let i = 7, k = 0; i < h * lastLeaf; i += 6 + (k % 3), k++) {
-      const [sx, sy] = pts[i], side = k % 2 ? 1 : -1;
-      const len = Math.max(3, Math.round((5 + grow * 4) * (1 - i / h * .5)));
-      leaf(g, sx + (side > 0 && thick ? 1 : 0), sy, side, len, leafC[0], leafC[1]);
-    }
-    if (kind === "lavender") {
-      const from = Math.round(h * .62), lav = st === "blooming" ? ["#b48de8", "#8a5fd0"] : (sick ? [mix("#b48de8", SICK, .6), mix("#8a5fd0", SICK, .6)] : (wilted ? ["#8a6a48", "#6b4a2a"] : ["#8fbf6a", "#6a9a4a"]));
-      for (let i = from; i <= h; i += 2) {
-        const [sx, sy] = pts[i], w = i > h - 3 ? 0 : 1;
-        px(g, sx - w, sy, lav[1], 1 + w, 1); px(g, sx + 1, sy, lav[0], 1 + w, 1); px(g, sx, sy - 1, lav[0], 2, 1);
-      }
-      headTop = top[1] - 3;
-      return hit(P, Math.min(x0, top[0]) - 6, headTop, Math.max(x0, top[0]) + 6, BASE, headTop, kind);
-    }
-    const size = grow < .15 ? 2 : (grow < .45 ? 4 : 5);
-    if (wilted) {                                               // hanging dead head, petals on the soil
-      px(g, top[0] - 1, top[1], pal[2], 3, 3); px(g, top[0], top[1] + 3, pal[1], 1, 2);
+
+    let headTop;
+    if (wilted) {                                               // the head hangs, petals lie on the soil
+      px(g, top[0] - 1, top[1], pal[1], 3, 3); px(g, top[0], top[1] + 3, pal[2], 1, 2); px(g, top[0] - 1, top[1] + 1, pal[3]);
       px(g, x0 + 5, BASE - 3, pal[1]); px(g, x0 + 7, BASE - 2, pal[0]); px(g, x0 - 4, BASE - 3, pal[1]);
       headTop = Math.min(...pts.map((q) => q[1])) - 1;
     } else {
-      headTop = flowerHead(g, kind, Math.round(top[0]), Math.round(top[1]), size, pal, st, t, phase);
+      headTop = head(g, kind, Math.round(top[0]), Math.round(top[1]), st, pal, t, phase);
     }
     const xs = pts.map((q) => q[0]);
     return hit(P, Math.min(...xs) - 6, headTop, Math.max(...xs) + 6, BASE, headTop, kind);
@@ -929,11 +961,11 @@
     switch (h.kind) {
       case "plant": {
         const p = h.ref.p;
-        const rows = [["Garden bed", p.project], ["Age", p.age_days == null ? "unknown" : `${fmtDays(p.age_days)} · ${Math.round((p.growth || 0) * 100)}% grown`]];
+        const rows = [["Garden bed", p.project], ["Age", p.age_days == null ? "unknown" : fmtDays(p.age_days)]];
         if (p.restarts) rows.push(["Restarts", String(p.restarts)]);
         if (p.image) rows.push([isPve() ? "Guest" : "Image", p.image]);
         if (p.status_text) rows.push([isPve() ? "Proxmox says" : "Docker says", p.status_text]);
-        rows.push(["Drawn as", h.ref.kind]);
+        rows.push(["Drawn as", h.ref.kind === "bush" ? "hydrangea" : h.ref.kind]);
         return { title: p.name, mono: true, pill: [LABEL[p.status], TONE[p.status]], note: p.meaning, rows };
       }
       case "bed": {

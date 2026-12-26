@@ -86,7 +86,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.2.1/terrarium_garden-1.2.1-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.3.0/terrarium_garden-1.3.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -131,7 +131,7 @@ read-only paths above, as an unprivileged user.
 
 | In the garden | On the server |
 |---|---|
-| 🌱 **A plant** in a planter | A container, in the planter of its Compose project. Taller = older (full size at 30 days). |
+| 🌱 **A plant** in a planter | A container, in the planter of its Compose project. Its species comes from its name and never changes; every plant of a species looks the same, only the status changes it. The age is in the hover card. |
 | 🌻 Open flower | Running and **healthy** (healthcheck passing) |
 | 🌷 Coloured bud | Running, **no healthcheck** |
 | 🥀 Grey petals and ⚠ | **Unhealthy** |

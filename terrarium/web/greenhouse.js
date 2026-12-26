@@ -77,6 +77,10 @@
 
   // ------------------------------------------------------------------ the thumbnail
   const PETALS = ["#e84a5f", "#ff9f1c", "#ffd23f", "#c77dff", "#4cc9f0", "#ff70a6", "#ecebe4", "#ff6b35"];
+  // the same species as in the full garden (terrarium.js), each with one colour and one height
+  const SPECIES = ["daisy", "tulip", "sunflower", "rose", "lavender", "bush", "cactus"];
+  const LOOK = { daisy: ["#ffffff", 9], tulip: ["#e63946", 11], sunflower: ["#ffd23f", 16], rose: ["#f2649a", 12],
+    lavender: ["#a77be8", 11], bush: ["#7eb3f2", 0], cactus: ["#f05bc4", 9] };
   function px(g, x, y, c, w = 1, h = 1) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
 
   function thumb(cv, entry) {
@@ -131,29 +135,33 @@
       for (const b of beds) {
         const x0 = x;
         for (const p of b.plants) {
-          const cx = Math.round(x + step / 2), hgt = Math.round((5 + (p.growth || 0) * 15) * (p.status === "dormant" ? .6 : 1));
-          const petal = PETALS[(p.seed >>> 3) % PETALS.length], stem = shade(p.status === "sick" ? "#6f7a5a" : "#2d6a2f");
-          const top = 72 - hgt;
-          if (p.status === "wilted") {
+          const kind = SPECIES[p.seed % SPECIES.length], [petal, tall] = LOOK[kind];
+          const cx = Math.round(x + step / 2), hgt = tall, top = 72 - hgt;
+          const green = shade(p.status === "sick" ? "#9aa05a" : (p.status === "wilted" ? "#7a4a22" : "#3f8f3a"));
+          const bloom = p.status === "blooming" || p.status === "sick";
+          const col = p.status === "sick" ? "#a59f8a" : (p.status === "dormant" ? "#d8d4c0" : petal);
+          if (kind === "bush") {
+            px(g, cx - 3, 67, green, 7, 5); px(g, cx - 2, 66, green, 5, 1);
+            if (bloom) { px(g, cx - 2, 67, shade(col), 2, 2); px(g, cx + 1, 68, shade(col), 2, 2); }
+          } else if (kind === "cactus") {
+            px(g, cx, top, green, 2, hgt); px(g, cx - 2, top + 3, green, 1, 3); px(g, cx + 3, top + 4, green, 1, 3);
+            if (bloom) px(g, cx, top - 1, shade(col), 2, 1);
+          } else if (p.status === "wilted") {
             const half = Math.round(hgt / 2);
-            px(g, cx, 72 - half, shade("#7a4a22"), 1, half);
-            px(g, cx + 1, 72 - half, shade("#7a4a22"), 2, 1);
-            px(g, cx + 2, 73 - half, shade("#5a3518"), 3, 2);                  // the head hangs down
+            px(g, cx, 72 - half, green, 1, half); px(g, cx + 1, 72 - half, green, 2, 1); px(g, cx + 2, 73 - half, shade("#5a3518"), 3, 2);
           } else {
-            px(g, cx, top, stem, 1, hgt);
-            if (hgt > 6) { px(g, cx - 2, 72 - Math.round(hgt * .4), shade("#6cc24f"), 2, 1); px(g, cx + 1, 72 - Math.round(hgt * .6), shade("#6cc24f"), 2, 1); }
-            const head = { blooming: petal, green: mix(petal, "#2d6a2f", .35), starting: "#a7e08b", sick: "#a59f8a", dormant: "#d8d4c0" }[p.status] || petal;
-            if (p.status === "blooming") {                                       // a little open flower
-              px(g, cx - 1, top - 3, shade(head), 3, 1); px(g, cx - 2, top - 2, shade(head), 5, 2); px(g, cx - 1, top, shade(head), 3, 1);
-              px(g, cx, top - 2, shade("#5a3518"), 1, 2);
-            } else if (p.status === "dormant") {
-              px(g, cx - 1, top - 2, shade(head), 2, 2);
+            px(g, cx, top, green, 1, hgt);
+            px(g, cx - 2, 72 - Math.round(hgt * .4), shade("#6cc24f"), 2, 1); px(g, cx + 1, 72 - Math.round(hgt * .6), shade("#6cc24f"), 2, 1);
+            if (kind === "lavender") px(g, cx - 1, top - 1, shade(bloom ? col : "#8fbf6a"), 2, 4);
+            else if (bloom) {                                                      // a little open flower
+              px(g, cx - 1, top - 3, shade(col), 3, 1); px(g, cx - 2, top - 2, shade(col), 5, 2); px(g, cx - 1, top, shade(col), 3, 1);
+              px(g, cx, top - 2, shade(kind === "sunflower" ? "#5a3518" : (kind === "daisy" ? "#ffd23f" : mix(col, "#000000", .3))), 1, 2);
             } else {                                                              // a closed bud
-              px(g, cx - 1, top - 3, shade(head), 3, 3);
+              px(g, cx - 1, top - 3, shade(p.status === "dormant" ? col : mix(col, "#2d6a2f", .35)), 3, 3);
               px(g, cx - 1, top - 1, shade("#2d6a2f"), 3, 1);
             }
-            if (p.status === "sick") { px(g, cx + 2, top - 6, "#ffcc33", 1, 3); px(g, cx + 2, top - 2, "#ffcc33"); }
           }
+          if (p.status === "sick") { px(g, cx + 2, top - 6, "#ffcc33", 1, 3); px(g, cx + 2, top - 2, "#ffcc33"); }
           x += step;
         }
         px(g, x0 - 1, 72, shade("#7a4a22"), x - x0 + 2, 4);
