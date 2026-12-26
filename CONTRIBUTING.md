@@ -54,7 +54,7 @@ to change.
 - Keep each pull request to one change, with tests for the Python side.
 - If the picture changes, attach a before/after screenshot.
 - Add a line to the `Unreleased` section of [CHANGELOG.md](CHANGELOG.md).
-- Run the tests and `node --check` before pushing; CI runs them on Python 3.10, 3.12 and 3.13.
+- Run the tests and `node --check` before pushing; CI runs them on Python 3.10, 3.12 and 3.15.
 
 ## Releases (maintainers)
 
