@@ -36,7 +36,7 @@
   alertBox.hidden = true;
   alertBox.setAttribute("role", "status");
   stage.append(cv, card, caption);
-  root.append(hud, stage, alertBox);
+  root.replaceChildren(hud, stage, alertBox);            // drops any "loading" placeholder
   const ctx = cv.getContext("2d");
   const world = document.createElement("canvas");
   world.width = W; world.height = H;
