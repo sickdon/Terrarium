@@ -50,9 +50,11 @@ to change.
    The only thing it sends out is the notifications the user configured.
 3. **Nothing made up.** Every element is drawn from a real number, except in demo mode. If a number
    is missing, the element is not drawn.
-4. **Strict CSP.** No inline scripts or styles, no external requests from the browser.
+4. **Old devices welcome.** The front end must run on Safari 12 (old iPads on a shelf): ES2018 at
+   most (CI checks it), no API newer than Safari 12 without a fallback.
+5. **Strict CSP.** No inline scripts or styles, no external requests from the browser.
    Hover cards build their content with `textContent`, never `innerHTML`.
-5. **Readable at a glance, exact on hover.** A new element needs a hover card with the real numbers
+6. **Readable at a glance, exact on hover.** A new element needs a hover card with the real numbers
    and a row in the README table.
 
 ## Pull requests

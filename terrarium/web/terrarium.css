@@ -125,3 +125,37 @@
   .tr-tile-sub { font-size: .7rem; white-space: nowrap; }
   .tr-caption { font-size: .7rem; right: 6px; bottom: 6px; }
 }
+
+/* ------------------------------------------------------------ time slider (data-history-url) */
+.tr-time { display: flex; align-items: center; margin: -2px 0 10px; padding: 6px 10px; border: 1px solid var(--tr-line);
+  border-radius: 8px; background: var(--tr-bg); }
+.tr-time[hidden] { display: none; }
+.tr-time > * + * { margin-left: 10px; }                       /* not gap: Safari 12 has no flex gap */
+.tr-time button { font: inherit; font-size: .85rem; padding: 3px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--tr-line); background: var(--tr-muted-bg); color: var(--tr-fg); }
+.tr-time button[hidden] { display: none; }
+.tr-time-live { color: var(--tr-bad) !important; font-weight: 600; }
+.tr-time-range { -webkit-flex: 1; flex: 1; min-width: 80px; accent-color: #4f9a3f; }
+.tr-time-label { min-width: 7.5em; font-size: .85rem; font-variant-numeric: tabular-nums; color: var(--tr-muted); text-align: right; }
+
+/* ------------------------------------------------------------ kiosk (#kiosk): a wall screen */
+.tr-kiosk, .tr-kiosk body { background: #0d1020; color: #ececec; overflow: hidden; }
+.tr-kiosk .tr-main { max-width: none; padding: 8px 10px 0; transition: transform 3s ease; }
+.tr-kiosk .tr-header, .tr-kiosk .tr-legend, .tr-kiosk .tr-main > h2, .tr-kiosk .tr-main > .tr-muted,
+.tr-kiosk [data-terrarium-diary], .tr-kiosk .tr-time { display: none; }
+.tr-kiosk [data-terrarium], .tr-kiosk [data-terrarium-greenhouse] {
+  --tr-bg: #1d1d1d; --tr-fg: #ececec; --tr-muted: #a8a8a8; --tr-line: #3a3a3a;
+  --tr-ok: #6fcf8a; --tr-info: #8fb0ff; --tr-warn: #f2c061; --tr-bad: #ff8a80;
+  --tr-ok-bg: #16301f; --tr-info-bg: #18243d; --tr-warn-bg: #3a2e12; --tr-bad-bg: #3d1a18; --tr-muted-bg: #262626;
+}
+.tr-kiosk .tr-hud { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; margin-bottom: 6px; }
+.tr-kiosk .tr-tile { padding: 4px 8px; }
+.tr-kiosk .tr-tile-sub { white-space: nowrap; }
+.tr-kiosk .tr-tile-value { font-size: 1.2rem; }
+.tr-kiosk .tr-tile-hint { display: none; }
+.tr-kiosk .tr-stage { border: 0; border-radius: 6px; }
+.tr-kiosk .tr-scroller { scrollbar-width: none; }
+.tr-kiosk .tr-scroller::-webkit-scrollbar { display: none; }
+.tr-kiosk .tr-canvas { margin: 0 auto; }
+.tr-kiosk .tr-caption { font-size: .9rem; }
+.tr-kiosk.tr-dim .tr-main { -webkit-filter: brightness(.55); filter: brightness(.55); }   /* at night */

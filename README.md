@@ -23,6 +23,7 @@
   <a href="#how-to-read-the-garden">How to read it</a> ·
   <a href="#several-servers-the-greenhouse">Greenhouse</a> ·
   <a href="#proxmox-ve">Proxmox</a> ·
+  <a href="#a-wall-screen-or-an-old-ipad">Wall screen</a> ·
   <a href="#notifications">Notifications</a> ·
   <a href="#home-assistant-homepage-and-prometheus">Home Assistant</a> ·
   <a href="#data-sources">Data sources</a> ·
@@ -61,6 +62,13 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
   light, `/metrics` has every number of every garden.
 - 🌙 **The real sky**: sun, night and moon phase for your location.
 - 📓 **A diary**: every night the server writes a short page about its day.
+- ⏪ **A time slider**: drag back through the last 24 hours, or press ▶ and watch the day go by:
+  the night it rained (CPU), the hour a container went down, the real sky of that moment.
+- 🐝 **Bees and seasons**: a bee visits every container created in the last day (a deploy), and the
+  garden has the real season: snow in winter (the CPU rain falls as snow), blossom in spring,
+  falling leaves in autumn.
+- 🖼 **A wall screen**: `#kiosk` fills the screen, pans along a long garden, keeps the screen on and
+  dims at night; installable on the home screen, and it runs on old iPads (iOS 12 and later).
 - 🔍 **Exact on hover**: every element has a card with the real numbers, and the indicators above the
   picture show percentages and thresholds.
 - 🏡 **A greenhouse for all your servers**: one page with a small garden per server, the ones that
@@ -100,7 +108,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.6.0/terrarium_garden-1.6.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.7.0/terrarium_garden-1.7.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -159,10 +167,17 @@ read-only paths above, as an unprivileged user.
 | 🌿 Weeds, 🟣 thistles | Pending **package updates** (one weed per four), thistles are **security** updates |
 | 🪧 Sign | A **reboot is required**, with how many days it has been waiting and why (hover it) |
 | 🐌 Snails | Containers outside any project: test runs, `docker run` |
+| 🐝 Bees | A container **created less than a day ago**: a deploy, or a container recreated (they sleep at night) |
 | 🌙 Sky | The **real** sun, night and moon phase for your location |
+| ❄️ 🌸 🍂 Season | The **real** season for your location: snow in winter, blossom in spring, falling leaves in autumn. Scenery only; in winter the rain (CPU) falls as snow |
 
 The indicators above the picture show the exact numbers, and every element has a hover card
 (tap on phones). Nothing is drawn from made-up data, except in demo mode.
+
+**The time slider** under the garden goes back through the last 24 hours, one step per sample
+(every 5 minutes): the sky, the weather, the plants, the butterflies and the weeds as they were then,
+and the indicators with the numbers of that moment. ▶ plays the day in half a minute; ● Live comes
+back. It starts with the samples taken after the upgrade to 1.7.
 
 ### The diary
 
@@ -174,6 +189,28 @@ from the numbers it sampled:
 > 1.2 GB went over the wire. 12 updates are growing like weeds by the shed. Day 9 of the 'reboot me'
 > sign. The new kernel is still waiting in its pot. Christmas Eve: I wrapped my logs in tinsel. See you
 > tomorrow.
+
+## A wall screen, or an old iPad
+
+![An iPad on a shelf, in winter: the garden fills the screen](docs/screenshots/kiosk.png)
+
+Terrarium was made to be glanced at: an old tablet on a shelf is the perfect place for it. Open the
+garden with `#kiosk` at the end of the address:
+
+```text
+http://terrarium.lan:8080/#kiosk                  one server
+http://terrarium.lan:8080/#kiosk&cycle=30         a greenhouse: every garden in turn, 30 s each
+http://terrarium.lan:8080/#token=…&kiosk          with a token (options are joined with &)
+```
+
+- The garden fills the screen, and a long garden pans slowly from end to end by itself.
+- The screen stays on where the browser allows it (Wake Lock: HTTPS or `localhost`; otherwise set
+  *Auto-Lock: Never* on the iPad), the picture dims after sunset (`&dim=off` to keep it bright) and
+  moves a pixel or two now and then, so nothing burns in. The page reloads every six hours.
+- **Add to Home Screen** (Safari: Share → Add to Home Screen) opens it full screen, without the
+  address bar, like an app. Guided Access (Settings → Accessibility) keeps it there.
+- Plain JavaScript that runs on **iOS 12 and later** (iPad Air, iPad mini 2 and newer) and on
+  any Android tablet with Chrome; `&fps=10` draws fewer frames per second on a slow one.
 
 ## Notifications
 
@@ -394,6 +431,9 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `TERRARIUM_ALERTS_OFF` | — | Kinds not to send: `unreachable`, `nodata`, `plants`, `sites`, `certs`, `disk`, `memory`, `storm`, `security`, `reboot` |
 | `TERRARIUM_ALERTS_RECOVERY` | `on` | `off`: no "fine again" messages |
 
+In the address of the page, after `#` and joined with `&`: `token=…`, `kiosk`, `cycle=30`, `dim=off`,
+`fps=10`, `season=winter` (see [A wall screen](#a-wall-screen-or-an-old-ipad)).
+
 `terrarium --help` lists the command-line flags; `terrarium --test-notify` sends a test message to
 every notification channel.
 
@@ -405,7 +445,7 @@ Content-Security-Policy (no inline scripts or styles):
 ```html
 <link rel="stylesheet" href="/terrarium.css">
 <script src="/terrarium.js" defer></script>
-<div data-terrarium data-state-url="/api/garden"></div>
+<div data-terrarium data-state-url="/api/garden" data-history-url="/api/history"></div>   <!-- history: optional -->
 <ol data-terrarium-diary data-diary-url="/api/diary"></ol>   <!-- optional -->
 ```
 

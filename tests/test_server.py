@@ -50,7 +50,9 @@ def test_api_and_static(server):
     assert "script-src 'self'" in headers["Content-Security-Policy"] and headers["X-Content-Type-Options"] == "nosniff"
     assert len(store.samples(0, 4_000_000_000)) == 1                    # the first tick stored a sample
     for path, ctype in (("/", "text/html"), ("/terrarium.js", "javascript"), ("/greenhouse.js", "javascript"),
-                        ("/terrarium.css", "text/css"), ("/favicon.svg", "svg"), ("/g/web", "text/html")):
+                        ("/terrarium.css", "text/css"), ("/favicon.svg", "svg"), ("/g/web", "text/html"),
+                        ("/manifest.webmanifest", "application/manifest+json"), ("/icon-192.png", "image/png"),
+                        ("/icon-512.png", "image/png"), ("/apple-touch-icon.png", "image/png")):
         s, h, _ = get(base + path)
         assert s == 200 and ctype in h["Content-Type"], path
     assert get(base + "/api/diary")[2] == b"[]"
@@ -152,3 +154,24 @@ def test_summary_and_metrics(tmp_path):
 def test_metrics_escape_labels():
     from terrarium.export import _esc
     assert _esc('a"b\\c\nd') == 'a\\"b\\\\c\\nd'
+
+
+def test_history(server):
+    base, store = server
+    h = json.loads(get(base + "/api/history?hours=24")[2])
+    assert len(h["frames"]) == 1 and "shop-api-1" in h["names"] and h["weather_text"]["sunny"]
+    f = h["frames"][0]
+    assert f["p"][h["names"].index("shop-api-1")] == "k" and f["p"][h["names"].index("blog-db-1")] == "w"
+    assert f["s"][h["sites"].index("https://blog.example.org")] == "0" and f["w"] in ("sunny", "breezy", "cloudy")
+    assert get(base + "/api/history?hours=nope")[0] == 200 and get(base + "/api/history?g=nope")[0] == 404
+    assert 'data-history-url="/api/history?g=web"' in get(base + "/g/web")[2].decode()
+
+
+def test_manifest_is_valid_json_and_allowed_by_the_csp(server):
+    base, _ = server
+    status, headers, body = get(base + "/manifest.webmanifest")
+    m = json.loads(body)
+    assert m["display"] == "standalone" and {i["sizes"] for i in m["icons"]} == {"192x192", "512x512"}
+    assert "manifest-src 'self'" in headers["Content-Security-Policy"]
+    page = get(base + "/")[2].decode()
+    assert 'rel="manifest"' in page and "apple-touch-icon" in page

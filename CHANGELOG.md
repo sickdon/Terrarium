@@ -7,6 +7,27 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-27
+
+### Added
+
+- **A time slider** under the garden: drag back through the last 24 hours, or press ▶ to watch the
+  day go by. Sky, weather, plants, butterflies, weeds and the indicators show that moment. The
+  samples now keep the state of every plant; `/api/history` serves them, compact.
+- **Kiosk mode** for a wall screen or an old tablet: `#kiosk` fills the screen, pans along a long
+  garden, keeps the screen on (Wake Lock), dims after sunset, shifts a pixel now and then against
+  burn-in and reloads every six hours. `#kiosk&cycle=30` shows every garden of a greenhouse in turn.
+- **Add to Home Screen**: a web app manifest and icons, full screen on iPad and Android.
+- **Bees** visit every container created less than a day ago (a deploy).
+- **Seasons** from the date and your hemisphere: snow in winter (and the CPU rain falls as snow),
+  blossom in spring, falling leaves in autumn. `#season=` picks one.
+
+### Changed
+
+- The front end runs on Safari 12 (iOS 12, old iPads): no `replaceChildren`, touch events when there
+  are no pointer events, ES2018 syntax checked in CI.
+- A demo container was deployed five hours ago, so the demo has a bee.
+
 ## [1.6.0] - 2026-12-27
 
 ### Added
@@ -157,7 +178,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/sickdon/Terrarium/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/sickdon/Terrarium/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/sickdon/Terrarium/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/sickdon/Terrarium/compare/v1.3.1...v1.4.0

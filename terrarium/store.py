@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, tzinfo
 from pathlib import Path
 
-from . import diary
+from . import diary, garden as garden_mod
 
 KEEP_DAYS = 8
 MIN_SAMPLES = 12            # at least an hour of samples (every 5 min) to write a page
@@ -34,11 +34,17 @@ CREATE TABLE IF NOT EXISTS diary (
 """
 
 
+LETTER = {"blooming": "b", "green": "g", "starting": "s", "sick": "k", "wilted": "w", "dormant": "d"}
+
+
 def sample_from(snapshot: dict, garden: dict) -> dict:
-    """The few numbers a diary page needs, out of one snapshot and its garden."""
+    """The few numbers a diary page and the time-lapse need, out of one snapshot and its garden."""
     h = snapshot.get("host") or {}
     u = snapshot.get("updates")
+    beds = garden.get("beds")
     return {
+        "st": {p["name"]: LETTER.get(p["status"], "g") for b in beds for p in b["plants"]} if beds is not None else None,
+        "sec": u.get("security") if u else None,
         "cpu": h.get("cpu"), "ram": h.get("ram"), "disk": h.get("disk"), "load1": h.get("load1"),
         "cores": h.get("cores"), "net_bps": h.get("net_bps"),
         "plants": sorted(p["name"] for b in garden.get("beds") or [] for p in b["plants"]) if garden.get("beds") is not None else None,
@@ -147,6 +153,32 @@ class Store:
                           (day.isoformat(), weather, text, json.dumps({k: v for k, v in m.items() if k != "sites"}), int(now)))
             written += 1
         return written
+
+    # ---------------------------------------------------------------- time-lapse
+    def history(self, start: float, end: float) -> dict:
+        """The samples between two times, compact: one letter per plant and one digit per site.
+
+        ``names`` and ``sites`` list every plant and site seen; in a frame, ``p`` has one status letter
+        per name (``.`` = not there then, see LETTER) and ``s`` one digit per site (1 up, 0 down).
+        """
+        rows = self.samples(start, end)
+        names = sorted({n for _, s in rows for n in (s.get("st") or {})})
+        urls = sorted({u for _, s in rows for u in (s.get("sites") or {})})
+        frames = []
+        for ts, s in rows:
+            if s.get("cpu") is None and s.get("st") is None:
+                continue
+            st, sites = s.get("st"), s.get("sites")
+            cpu, load, cores = s.get("cpu"), s.get("load1"), s.get("cores")
+            frames.append({
+                "t": ts, "cpu": cpu, "ram": s.get("ram"), "disk": s.get("disk"), "load1": load, "cores": cores,
+                "net": s.get("net_bps"), "w": garden_mod.weather(cpu, load, cores) if cpu is not None else "unknown",
+                "p": None if st is None else "".join(st.get(n, ".") for n in names),
+                "s": None if sites is None else "".join("." if u not in sites else ("1" if sites[u] else "0") for u in urls),
+                "u": s.get("updates"), "sec": s.get("sec"), "rb": bool(s.get("reboot_since")), "sn": (s.get("snails") or [])[:12],
+            })
+        return {"version": 1, "from": int(start), "to": int(end), "names": names, "sites": urls, "frames": frames,
+                "weather_text": garden_mod.WEATHER_TEXT}
 
     def pages(self, limit: int = 60) -> list[dict]:
         with self.conn() as c:

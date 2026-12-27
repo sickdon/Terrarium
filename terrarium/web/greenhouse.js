@@ -2,12 +2,16 @@
 // Usage: <div data-terrarium-greenhouse data-url="/api/greenhouse"></div>  (+ terrarium.css)
 // Each card links to /g/<id>, the full garden of that server. Refreshed every 60 s.
 // No dependencies, no inline scripts or styles: works under a strict Content-Security-Policy.
+// #kiosk: a wall screen (no header, the screen stays on); #kiosk&cycle=30: show every garden in turn.
 (() => {
   "use strict";
   const root = document.querySelector("[data-terrarium-greenhouse]");
   if (!root) return;
   const TOKEN = (/(?:^#|[#&])token=([^&]+)/.exec(location.hash) || [])[1] || "";
   const AUTH = TOKEN ? { Authorization: `Bearer ${decodeURIComponent(TOKEN)}` } : {};
+  const KIOSK = /(?:^#|[#&])kiosk(?:[&=]|$)/.test(location.hash);
+  const CYCLE = Number((/(?:^#|[#&])cycle=(\d+)/.exec(location.hash) || [])[1] || 0);
+  if (KIOSK) document.documentElement.classList.add("tr-kiosk");
   const TW = 160, TH = 90;
 
   // ------------------------------------------------------------------ helpers
@@ -16,6 +20,10 @@
     if (cls) e.className = cls;
     if (text !== undefined) e.textContent = text;
     return e;
+  }
+  function kids(node, ...children) {            // replaceChildren(), which Safari has only since 14
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.append(...children);
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -205,7 +213,7 @@
   function card(entry, a) {
     const g = entry.garden || {}, h = g.host || {};
     const link = el("a", `tr-gh-card tr-gh-${a.tone}`);
-    link.href = `/g/${encodeURIComponent(entry.id)}${TOKEN ? `#token=${TOKEN}` : ""}`;
+    link.href = `/g/${encodeURIComponent(entry.id)}${location.hash}`;       // the token and the kiosk options too
     const cv = el("canvas", "tr-gh-thumb");
     cv.width = TW; cv.height = TH;
     cv.setAttribute("role", "img");
@@ -239,13 +247,18 @@
   const grid = el("div", "tr-gh-grid");
   const alertBox = el("p", "tr-alert");
   alertBox.hidden = true;
-  root.replaceChildren(summary, grid, alertBox);
-  let stopped = false;
+  kids(root, summary, grid, alertBox);
+  let stopped = false, cycling = null;
+  if (KIOSK && navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+  if (KIOSK) setTimeout(() => location.reload(), 6 * 3600 * 1000);
 
   function render(data) {
     const items = (data.gardens || []).map((e) => ({ e, a: assess(e) }));
     items.sort((x, y) => y.a.score - x.a.score || x.e.name.localeCompare(y.e.name));
-    grid.replaceChildren(...items.map(({ e, a }) => card(e, a)));
+    kids(grid, ...items.map(({ e, a }) => card(e, a)));
+    if (KIOSK && CYCLE >= 10 && !cycling && items.length) {       // then every garden in turn, and back here
+      cycling = setTimeout(() => { location.href = `/g/${encodeURIComponent(data.gardens[0].id)}${location.hash}`; }, CYCLE * 1000);
+    }
     const need = items.filter((i) => i.a.tone === "bad").length, look = items.filter((i) => i.a.tone === "warn").length;
     const parts = [`${items.length} garden${items.length === 1 ? "" : "s"}`];
     if (need) parts.push(`${need} need${need === 1 ? "s" : ""} you`);
@@ -273,7 +286,7 @@
       if (!r.ok) throw new Error(String(r.status));
       render(await r.json());
       alertBox.hidden = true;
-    } catch {
+    } catch (e) {
       alertBox.textContent = "Refresh failed: retrying in a minute.";
       alertBox.hidden = false;
     }

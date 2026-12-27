@@ -54,3 +54,19 @@ def test_old_samples_are_dropped(tmp_path):
     st.add_sample(1_000, {"cpu": 1})
     st.add_sample(1_000 + 9 * 86400, {"cpu": 1})
     assert len(st.samples(0, 2_000_000)) == 1
+
+
+def test_history_is_compact(tmp_path):
+    from terrarium import garden
+    from terrarium.store import sample_from
+    st = Store(tmp_path / "h.db")
+    for i, health in enumerate(["healthy", "unhealthy", None]):
+        snap = {"host": {"cpu": 5 + 40 * i, "ram": 50, "disk": 40, "load1": .1, "cores": 2, "net_bps": 100},
+                "containers": [{"name": "a-1", "project": "a", "running": health is not None, "health": health}]
+                + ([{"name": "a-2", "project": "a", "running": True}] if i else []),
+                "sites": [{"url": "https://x.test", "up": i != 1}], "updates": {"pending": 4, "security": 1}}
+        st.add_sample(1000 + 300 * i, sample_from(snap, garden.build(snap)))
+    h = st.history(0, 5000)
+    assert h["names"] == ["a-1", "a-2"] and h["sites"] == ["https://x.test"]
+    assert [f["p"] for f in h["frames"]] == ["b.", "kg", "wg"] and [f["s"] for f in h["frames"]] == ["1", "0", "1"]
+    assert [f["w"] for f in h["frames"]] == ["sunny", "cloudy", "stormy"] and h["frames"][0]["sec"] == 1

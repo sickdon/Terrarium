@@ -23,10 +23,14 @@ from .store import Store, sample_from
 log = logging.getLogger("terrarium.server")
 WEB = Path(__file__).resolve().parent / "web"
 STATIC = {"/terrarium.js": "terrarium.js", "/greenhouse.js": "greenhouse.js", "/terrarium.css": "terrarium.css",
-          "/favicon.svg": "favicon.svg"}
+          "/favicon.svg": "favicon.svg", "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
+          "/icon-512.png": "icon-512.png", "/apple-touch-icon.png": "apple-touch-icon.png"}
+TYPES = {".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml",
+         ".js": "text/javascript", ".css": "text/css"}
 HEADERS = {
     "Content-Security-Policy": ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
-                                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+                                "connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; "
+                                "frame-ancestors 'none'"),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
@@ -79,11 +83,13 @@ class Collector:
 
 
 GARDEN_ID = re.compile(r"^[a-z0-9-]{1,48}$")
+HISTORY_HOURS = 7 * 24          # the samples are kept 8 days
 
 
 def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
     """Routes:  /  (the greenhouse, or the only garden)  /g/<id>  /api/greenhouse  /api/garden?g=<id>
-    /api/diary?g=<id>  /api/summary[?g=<id>]  /metrics  /healthz  and the static files.
+    /api/diary?g=<id>  /api/history?g=<id>&hours=24  /api/summary[?g=<id>]  /metrics  /healthz
+    and the static files.
     With a token, /api/* and /metrics need  Authorization: Bearer.
     With ``hosts`` (TERRARIUM_HOSTS), any other Host header is refused: no DNS rebinding."""
     page = (WEB / "index.html").read_text()
@@ -94,6 +100,7 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
             return page.encode()
         return (page.replace('data-state-url="/api/garden"', f'data-state-url="/api/garden?g={gid}"')
                     .replace('data-diary-url="/api/diary"', f'data-diary-url="/api/diary?g={gid}"')
+                    .replace('data-history-url="/api/history"', f'data-history-url="/api/history?g={gid}"')
                     .replace(" data-terrarium-back hidden", " data-terrarium-back")).encode()
 
     class Handler(BaseHTTPRequestHandler):
@@ -160,6 +167,12 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
                     return self._json(greenhouse.garden(entry.id))
                 if path == "/api/diary":
                     return self._json(entry.diary())
+                if path == "/api/history":
+                    try:
+                        hours = min(HISTORY_HOURS, max(1, int((parse_qs(query).get("hours") or ["24"])[0])))
+                    except ValueError:
+                        hours = 24
+                    return self._json(entry.history(hours))
                 return self._json({"error": "not found"}, 404)
             if path == "/healthz":
                 return self._send(200, b"ok\n", "text/plain; charset=utf-8")
@@ -171,8 +184,8 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
                     return self._html(garden_page(gid))
             if path in STATIC:
                 f = WEB / STATIC[path]
-                ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-                if ctype.startswith("text/") or ctype.endswith("javascript"):
+                ctype = TYPES.get(f.suffix) or mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+                if ctype.startswith("text/") or ctype.endswith(("javascript", "+json")):
                     ctype += "; charset=utf-8"
                 return self._send(200, f.read_bytes(), ctype, "no-cache")
             self._send(404, b"not found\n", "text/plain; charset=utf-8")

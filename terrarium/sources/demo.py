@@ -16,7 +16,7 @@ PROJECTS = {
     "mail": ["mail-relay-1"],
     "staging": ["staging-web-1", "staging-api-1"],
 }
-AGES = {"shop-worker-1": 2.5, "mail-relay-1": 11, "blog-web-1": 19, "monitoring-grafana-1": 6}
+AGES = {"shop-worker-1": 2.5, "mail-relay-1": 11, "blog-web-1": 19, "monitoring-grafana-1": 6, "shop-web-1": 0.2}
 NO_HEALTHCHECK = {"shop-worker-1", "monitoring-node-exporter-1", "mail-relay-1"}
 SITES = ["https://shop.example.org", "https://blog.example.org", "https://status.example.org"]
 SCENARIOS = ("calm", "busy", "storm", "trouble", "proxmox")

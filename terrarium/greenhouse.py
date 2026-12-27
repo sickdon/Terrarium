@@ -96,6 +96,12 @@ class LocalGarden:
     def diary(self) -> list[dict]:
         return self.store.pages() if self.store else []
 
+    def history(self, hours: int = 24) -> dict:
+        now = time.time()
+        if not self.store:
+            return {"version": 1, "from": int(now - hours * 3600), "to": int(now), "names": [], "sites": [], "frames": []}
+        return self.store.history(now - hours * 3600, now + 1)
+
     def start(self) -> None:
         try:
             self.collector.tick()
@@ -119,6 +125,7 @@ class RemoteGarden:
         self.checked_at = None
         self._garden: dict | None = None
         self._diary: tuple[float, list] = (0.0, [])
+        self._history: dict[int, tuple[float, dict]] = {}
         self._stop = threading.Event()
 
     def _get(self, path: str):
@@ -163,6 +170,20 @@ class RemoteGarden:
                 pass
             self._diary = (time.time(), pages)
         return pages
+
+    def history(self, hours: int = 24) -> dict:
+        when, data = self._history.get(hours, (0.0, None))
+        if data is None or time.time() - when > 300:
+            try:
+                got = self._get(f"/api/history?hours={hours}")
+                data = got if isinstance(got, dict) and isinstance(got.get("frames"), list) else data
+            except (OSError, ValueError):
+                pass
+            if data is None:
+                now = int(time.time())
+                data = {"version": 1, "from": now - hours * 3600, "to": now, "names": [], "sites": [], "frames": []}
+            self._history[hours] = (time.time(), data)
+        return data
 
     def run(self) -> None:
         while True:

@@ -6,6 +6,13 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Terrarium</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Terrarium">
+<meta name="theme-color" content="#0d1020">
 <link rel="stylesheet" href="/terrarium.css">
 <script src="/terrarium.js" defer></script>
 </head>
@@ -16,7 +23,7 @@
     <h1 data-terrarium-name>Terrarium</h1>
     <p>This server, drawn as a garden. Everything alive in it comes from live metrics.</p>
   </header>
-  <div data-terrarium data-state-url="/api/garden"><p class="tr-muted">Loading the garden… (it needs JavaScript)</p></div>
+  <div data-terrarium data-state-url="/api/garden" data-history-url="/api/history"><p class="tr-muted">Loading the garden… (it needs JavaScript)</p></div>
   <details class="tr-legend">
     <summary>How to read the garden</summary>
     <dl>
@@ -29,10 +36,13 @@
       <dt>Butterflies</dt><dd>One per website that answers, fireflies at night. A grey one on the path is a site that is down. Autumn-coloured wings (yellow and brown; an amber firefly at night): its https certificate expires within 14 days, or is not valid.</dd>
       <dt>Weeds</dt><dd>One for every four pending package updates; purple thistles are security updates. A sign appears when a reboot is required.</dd>
       <dt>Snails</dt><dd>Containers outside any project: test runs and one-off <code>docker run</code>.</dd>
+      <dt>Bees</dt><dd>A bee visits a plant created less than a day ago: a deploy, or a container that was recreated. They sleep at night.</dd>
+      <dt>Seasons</dt><dd>Snow in winter, blossom in spring, falling leaves in autumn: the real season for your location, scenery only. In winter the rain (CPU) falls as snow.</dd>
+      <dt>Time slider</dt><dd>Under the garden: drag it back to see the garden as it was in the last 24 hours (sky, weather, plants, sites), or press ▶ to watch the day go by.</dd>
     </dl>
   </details>
   <h2>The diary</h2>
-  <p class="tr-muted">Every night the server writes a page about the day that just ended.</p>
+  <p class="tr-muted">Every night the server writes a page about the day that just ended. On a wall screen or an old tablet, add <code>#kiosk</code> to the address.</p>
   <ol data-terrarium-diary data-diary-url="/api/diary"></ol>
 </main>
 </body>

@@ -3,14 +3,28 @@
 // Optional: <ol data-terrarium-diary data-diary-url="/api/diary"></ol>
 // No dependencies, no inline scripts or styles: works under a strict Content-Security-Policy.
 // The state URL is polled every 60 s; on 401/403 polling stops and a notice asks to reload.
+// Optional: data-history-url="/api/history" on the garden: a time slider for the last 24 hours.
 // A server started with TERRARIUM_TOKEN is opened as  http://host:8080/#token=<token>  (the hash never
 // reaches the server logs); the token is then sent as  Authorization: Bearer.
+// More options after the #, joined with &:  kiosk (a wall screen: the garden fills it, pans by itself,
+// keeps the screen on, dims at night, dim=off to keep it bright)  cycle=30 (with kiosk, go to the next
+// garden of the greenhouse every 30 s)  season=winter|spring|summer|autumn (instead of the real one)
+// fps=10 (fewer frames per second, for old tablets).
+// Plain ES2017 and no API newer than Safari 12: it runs on old iPads.
 (() => {
   "use strict";
   const root = document.querySelector("[data-terrarium]");
   if (!root) return;
   const TOKEN = (/(?:^#|[#&])token=([^&]+)/.exec(location.hash) || [])[1] || "";
   const AUTH = TOKEN ? { Authorization: `Bearer ${decodeURIComponent(TOKEN)}` } : {};
+  const OPT = {};
+  location.hash.replace(/^#/, "").split("&").forEach((kv) => {
+    if (!kv) return;
+    const i = kv.indexOf("=");
+    try { OPT[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? "" : decodeURIComponent(kv.slice(i + 1)); } catch (e) { /* not ours */ }
+  });
+  const KIOSK = "kiosk" in OPT;
+  if (KIOSK) document.documentElement.classList.add("tr-kiosk");
 
   // ================================================================== constants
   // The garden is at least 480 x 270 pixels and grows wider with the plants: every plant has a slot of
@@ -25,7 +39,8 @@
     POND = { x0: W - 90, x1: W - 8, y0: 192, y1: 240 };
   }
   setWidth(MIN_W);
-  const FPS_MS = 50;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const FPS_MS = 1000 / clamp(Number(OPT.fps) || 20, 2, 30);
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ================================================================== DOM
@@ -34,6 +49,10 @@
     if (cls) e.className = cls;
     if (text !== undefined) e.textContent = text;
     return e;
+  }
+  function kids(node, ...children) {            // replaceChildren(), which Safari has only since 14
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.append(...children);
   }
   const hud = el("div", "tr-hud");
   const stage = el("figure", "tr-stage");
@@ -48,9 +67,22 @@
   const alertBox = el("p", "tr-alert");
   alertBox.hidden = true;
   alertBox.setAttribute("role", "status");
+  // the time slider: the last 24 hours of the garden, from the samples of the server
+  const timeBar = el("div", "tr-time");
+  timeBar.hidden = true;
+  const playBtn = el("button", "tr-time-play", "▶");
+  playBtn.type = "button";
+  playBtn.setAttribute("aria-label", "Play the last 24 hours");
+  const range = el("input", "tr-time-range");
+  range.type = "range"; range.min = "0"; range.max = "1"; range.value = "1"; range.step = "1";
+  range.setAttribute("aria-label", "Time: drag back to see the garden as it was");
+  const timeLabel = el("span", "tr-time-label", "Live");
+  const liveBtn = el("button", "tr-time-live", "● Live");
+  liveBtn.type = "button"; liveBtn.hidden = true;
+  timeBar.append(playBtn, range, timeLabel, liveBtn);
   scroller.append(cv);
   stage.append(scroller, card, caption);
-  root.replaceChildren(hud, stage, alertBox);            // drops any "loading" placeholder
+  kids(root, hud, stage, timeBar, alertBox);            // drops any "loading" placeholder
   const ctx = cv.getContext("2d");
   const world = document.createElement("canvas");
   world.width = W; world.height = H;
@@ -67,7 +99,6 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const hex = (c) => "#" + c.map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
@@ -124,6 +155,11 @@
     return `${d.toFixed(d < 10 ? 1 : 0)} days`;
   }
   const fmtTime = (date) => date ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
+  function fmtWhen(sec) {                       // "14:05", "yesterday 14:05", "Tue 14:05"
+    const d = new Date(sec * 1000), today = new Date();
+    const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    return (days === 0 ? "" : days === 1 ? "yesterday " : d.toLocaleDateString([], { weekday: "short" }) + " ") + fmtTime(d);
+  }
 
   // ================================================================== sun and moon
   const RAD = Math.PI / 180;
@@ -146,9 +182,13 @@
     return { sun: { ha, el: elev(ha) }, moon: { ha: mha, el: elev(mha), phase } };
   }
   // the name of the weather follows the real sun: "sunny" only while the sun is up
-  function skyLook(wx, el) {
+  function skyLook(wx, el, ms) {
     const phase = el > 6 ? "day" : (el > -6 ? "twilight" : "night");
     const cap = (t) => t[0].toUpperCase() + t.slice(1);
+    if (season(ms || nowMs()) === "winter") {                 // in winter the rain falls as snow
+      if (wx === "rainy") return { name: "snowy", label: "Snow", icon: "🌨" };
+      if (wx === "stormy") return { name: "snowstorm", label: "Snowstorm", icon: "🌨" };
+    }
     if (wx === "sunny") {
       const name = phase === "day" ? "sunny" : (phase === "twilight" ? "clear sky" : "clear night");
       return { name, label: cap(name), icon: { day: "☀", twilight: "🌇", night: "🌙" }[phase] };
@@ -169,13 +209,25 @@
     }
     return { rise, set };
   }
+  // The real season for your location, from the date (meteorological: winter is Dec-Feb in the north).
+  // It is scenery, like the sky: it says nothing about the server. Near the equator there is none.
+  const SEASONS = ["winter", "spring", "summer", "autumn"];
+  function season(ms) {
+    if (SEASONS.includes(OPT.season)) return OPT.season;
+    if (Math.abs(LAT) < 23.5) return "summer";
+    const i = Math.floor(((new Date(ms).getMonth() + 1) % 12) / 3);          // Dec-Feb 0, Mar-May 1...
+    return SEASONS[LAT >= 0 ? i : (i + 2) % 4];
+  }
   function moonName(p) {
     const n = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"];
     return n[Math.round(p * 8) % 8];
   }
 
   // ================================================================== state
-  let G = null;                 // garden JSON
+  let G = null;                 // the garden shown: the live one, or the one of the time slider
+  let LIVE = null;              // the last garden JSON from the server
+  let TL = null;                // the time-lapse: {names, sites, frames, idx (null = live), weather_text}
+  const nowMs = () => (TL && TL.idx != null ? TL.frames[TL.idx].t * 1000 : Date.now());
   let plants = [];              // laid-out plants
   let bedBoxes = [];            // laid-out beds
   let hits = [];                // hover regions, rebuilt every frame
@@ -210,7 +262,7 @@
       const x0 = x;
       for (const p of b.plants) {
         const r = prng(p.seed);
-        plants.push({ p, bed: b, x: Math.round(x + step / 2 + (r() - .5) * step * .25), r: p.seed });
+        plants.push({ p, live: p, bed: b, x: Math.round(x + step / 2 + (r() - .5) * step * .25), r: p.seed });
         x += step;
       }
       bedBoxes.push({ b, x0: Math.round(x0) - 2, x1: Math.round(x) + 2 });
@@ -254,52 +306,79 @@
     return c;
   }
 
-  let sceneCache = null;
+  let sceneCache = null, sceneSeason = "";
   function sceneLayer() {
-    if (sceneCache) return sceneCache;
+    const ssn = season(nowMs());
+    if (sceneCache && ssn === sceneSeason) return sceneCache;
+    sceneSeason = ssn;
+    const winter = ssn === "winter", autumn = ssn === "autumn", spring = ssn === "spring";
     const c = canvas(W, H), g = c.getContext("2d");
-    const r = prng(5);
+    const r = prng(5), rs = prng(11);
+    const SNOW = "#eef4f8", SNOW2 = "#d3e0ea";
     // far mountains
     for (let x = 0; x < W; x++) {
       const y = HORIZON - 30 - 10 * Math.sin(x * .013 + 1) - 6 * Math.sin(x * .037 + 2) - 3 * Math.sin(x * .09);
       px(g, x, y, "#9db8c9", 1, H);
       if (y < HORIZON - 46) px(g, x, y, "#e8f1f5", 1, 1);                  // a little snow on the peaks
+      if (winter) px(g, x, y, SNOW, 1, Math.max(1, Math.round(HORIZON - 34 - y)));   // in winter, down the slopes
     }
     for (let x = 0; x < W; x++) px(g, x, HORIZON - 22 - 4 * Math.sin(x * .02 + 4), "#8fb0bd", 1, H);
     // rolling hills with trees
     const hill = (x) => HORIZON - 10 - 6 * Math.sin(x * .021 + 1.3) - 3 * Math.sin(x * .055 + .4);
-    for (let x = 0; x < W; x++) { const y = hill(x); px(g, x, y, "#76a866", 1, H); px(g, x, y, "#8cbc74", 1, 1); }
+    for (let x = 0; x < W; x++) {
+      const y = hill(x);
+      px(g, x, y, winter ? "#8fae86" : (autumn ? "#8ea55e" : "#76a866"), 1, H);
+      px(g, x, y, winter ? SNOW : (autumn ? "#a7b56a" : "#8cbc74"), 1, winter ? 2 : 1);
+    }
+    const crown = winter ? ["#6f8f6a", "#4f6f4c"] : (autumn ? ["#d98a2b", "#a4521f"] : ["#5d9448", "#3f6f33"]);
     for (let i = 0; i < 26; i++) {
       const tx = r() * W, ty = hill(tx) + 1, s = 2 + (r() * 3 | 0);
+      const leaves = autumn && i % 3 === 1 ? ["#e0b13a", "#b07a1f"] : crown;
       px(g, tx, ty - s - 1, "#4d7d3e", 1, s + 1);
       for (let dy = -s; dy <= s; dy++)
         for (let dx = -s; dx <= s; dx++)
-          if (dx * dx + dy * dy <= s * s) px(g, tx + dx, ty - s * 2 + dy, dx + dy < 0 ? "#5d9448" : "#3f6f33");
+          if (dx * dx + dy * dy <= s * s) {
+            let col = dx + dy < 0 ? leaves[0] : leaves[1];
+            if (winter && dy <= -s + 1) col = SNOW;                              // snow on the crowns
+            if (spring && ((dx * 5 + dy * 3 + i) % 7 === 0)) col = i % 2 ? "#ffd6e6" : "#ffffff";   // blossom
+            px(g, tx + dx, ty - s * 2 + dy, col);
+          }
     }
-    for (let x = 0; x < W; x++) px(g, x, HORIZON - 2 - 2 * Math.sin(x * .04), "#62a04f", 1, H);
+    for (let x = 0; x < W; x++) px(g, x, HORIZON - 2 - 2 * Math.sin(x * .04), winter ? "#7fa274" : "#62a04f", 1, H);
     // lawn
+    const lawn = winter ? ["#8cb07e", "#557a4c"] : (autumn ? ["#86ad55", "#4f7f34"] : ["#6db554", "#3f8434"]);
     for (let y = HORIZON; y < H; y++) {
       const t = (y - HORIZON) / (H - HORIZON);
-      px(g, 0, y, mix("#6db554", "#3f8434", t), W, 1);
+      px(g, 0, y, mix(lawn[0], lawn[1], t), W, 1);
     }
     for (let i = 0; i < 1600 * W / MIN_W; i++) {
       const x = r() * W, y = HORIZON + r() * (H - HORIZON);
-      px(g, x, y, r() > .5 ? "#7cc35f" : "#3c7a30");
+      px(g, x, y, r() > .5 ? (winter ? "#a9c6a0" : "#7cc35f") : (winter ? "#4f7346" : "#3c7a30"));
+    }
+    if (winter) for (let i = 0; i < 700 * W / MIN_W; i++) {                  // patches of snow on the lawn
+      const x = rs() * W, y = HORIZON + 2 + rs() * (H - HORIZON - 4), w = 2 + (rs() * 6 | 0);
+      px(g, x, y, rs() > .35 ? SNOW : SNOW2, w, 1);
+    }
+    if (autumn) for (let i = 0; i < 260 * W / MIN_W; i++) {                  // fallen leaves
+      px(g, rs() * W, HORIZON + 4 + rs() * (H - HORIZON - 6), ["#d9822b", "#b5521f", "#e0b13a", "#8a4a1c"][rs() * 4 | 0]);
     }
     // a dark hedge behind the beds: the flowers stand out against it
     for (let x = 0; x < BEDS_X1 + 48; x++) {
       const top = BASE - 26 - Math.round(2 * Math.sin(x * .21) + 1.5 * Math.sin(x * .57 + 1));
       for (let y = top; y < BASE; y++) {
         const n = (Math.sin(x * 1.31 + y * .73) + Math.sin(x * .37 - y * 1.9)) * .5;
-        const c = y === top ? "#3f7a34" : (n > .55 ? "#2f6428" : (n < -.6 ? "#1d4219" : "#26521f"));
+        let c = y === top ? "#3f7a34" : (n > .55 ? "#2f6428" : (n < -.6 ? "#1d4219" : "#26521f"));
+        if (winter && y <= top + 1 + ((x * 7) % 3 === 0 ? 1 : 0)) c = y === top ? SNOW : SNOW2;          // snow on the hedge
+        if (autumn && n > .7) c = (x + y) % 3 ? "#8a4a1c" : "#b5651d";
         px(g, x, y, c);
       }
     }
     for (let i = 0; i < 90 * W / MIN_W; i++) px(g, r() * (BEDS_X1 + 48), BASE - 24 + r() * 22, r() > .5 ? "#3c7a32" : "#183815");
+    if (spring) for (let i = 0; i < 70 * W / MIN_W; i++) px(g, rs() * (BEDS_X1 + 48), BASE - 25 + rs() * 20, rs() > .5 ? "#ffd6e6" : "#fff7fb");   // blossom
     // gravel path
     for (let x = 0; x < W; x++) {
       const y0 = PATH_Y + Math.round(Math.sin(x * .03) * 1.5);
-      px(g, x, y0, "#b99f74", 1, 12); px(g, x, y0, "#d8c49a", 1, 1);
+      px(g, x, y0, "#b99f74", 1, 12); px(g, x, y0, winter ? SNOW : "#d8c49a", 1, 1);
     }
     for (let i = 0; i < 260; i++) px(g, r() * W, PATH_Y + 2 + r() * 9, r() > .5 ? "#e8d8b0" : "#9a8158");
     // pond basin with stones
@@ -574,6 +653,7 @@
   }
 
   function drawPlant(g, P, t, wind) {
+    if (P.p.absent) { P.box = null; return; }                  // the time slider: it was not there then
     const p = P.p, st = p.status;
     const kind = SPECIES[p.seed % SPECIES.length], F = FLORA[kind];
     const pal = tint(F.pal, st);
@@ -687,6 +767,7 @@
   }
 
   function drawMarker(g, P, t) {
+    if (!P.box) return;
     const st = P.p.status, x = Math.round((P.box.x0 + P.box.x1) / 2), bob = reduced ? 0 : Math.round(Math.sin(t * 3 + P.x) * 1);
     const y = Math.round(P.headTop) - 8 + bob;
     if (st === "sick") {                                        // yellow warning triangle
@@ -704,6 +785,22 @@
     } else if (st === "starting") {
       for (let i = 0; i < 3; i++) if (Math.floor(t * 3) % 4 > i || reduced) px(g, x - 3 + i * 3, y + 3, "#9ad0ff", 2, 2);
     }
+  }
+
+  // a bee visits every plant created less than a day ago: a deploy, or a container recreated
+  const isNew = (p) => p.age_days != null && p.age_days < 1 && p.status !== "wilted" && p.status !== "dormant";
+  function drawBees(g, t, dark) {
+    if (dark > .6) return;                                      // bees sleep at night
+    const young = plants.filter((P) => P.box && isNew(P.p)).sort((a, b) => a.p.age_days - b.p.age_days).slice(0, 8);
+    young.forEach((P, i) => {
+      const cx = (P.box.x0 + P.box.x1) / 2, cy = P.headTop - 3, tt = reduced ? i * 2 : t;
+      const x = Math.round(cx + Math.cos(tt * 2.2 + P.x) * 7), y = Math.round(cy + Math.sin(tt * 4.1 + i) * 3);
+      const wing = reduced || Math.sin(tt * 40 + i) > 0;
+      px(g, x - 1, y - 1, "#2b2116", 6, 4);                                  // outline, so it shows on any flower
+      px(g, x, y, "#ffcf33", 4, 2); px(g, x + 1, y, "#2b2116", 1, 2); px(g, x + 3, y, "#2b2116", 1, 2);   // striped body
+      px(g, x + 4, y, "#2b2116", 1, 2);                                      // the head
+      px(g, x + 1, y - (wing ? 3 : 2), "#f4fbff", 2, 2);                     // wings
+    });
   }
 
   function drawHighlight(g, box) {
@@ -914,6 +1011,17 @@
   function drawRain(t, wind) {
     const n = G && G.weather === "stormy" ? 220 : (G && G.weather === "rainy" ? 130 : 0);
     if (!n) return;
+    if (season(nowMs()) === "winter") {                          // the same CPU, as snow: slower, drifting
+      const r = prng(78);
+      for (let i = 0; i < n; i++) {
+        const v = 14 + r() * 22, x0 = r() * (W + 40), big = r() > .7, ph = r() * 6;
+        const y = reduced ? r() * H : (r() * H + t * v) % H;
+        const x = ((x0 + Math.sin(t * .8 + ph) * 6 + y * wind * .4) % (W + 40) + W + 40) % (W + 40) - 20;
+        ctx.fillStyle = big ? "rgba(255,255,255,.92)" : "rgba(235,242,250,.8)";
+        ctx.fillRect(Math.round(x), Math.round(y), big ? 2 : 1, big ? 2 : 1);
+      }
+      return;
+    }
     const r = prng(77), slant = .15 + wind * .45;
     ctx.fillStyle = "rgba(200,220,255,.55)";
     for (let i = 0; i < n; i++) {
@@ -966,6 +1074,17 @@
     }
   }
 
+  function drawLeaves(t, wind) {                       // autumn: a few leaves drift across the garden
+    if (season(nowMs()) !== "autumn" || reduced) return;
+    const r = prng(91);
+    for (let i = 0; i < 7; i++) {
+      const sp = 9 + r() * 8, x0 = r() * (W + 80), ph = r() * 6;
+      const x = ((x0 + t * sp * (1 + wind * 2)) % (W + 80)) - 40, y = HORIZON - 20 + ((t * (6 + r() * 5) + r() * 140) % 130);
+      const c = ["#d9822b", "#b5521f", "#e0b13a"][i % 3], flip = Math.sin(t * 3 + ph) > 0;
+      px(ctx, x + Math.sin(t * 1.3 + ph) * 6, y, c, flip ? 2 : 1, flip ? 1 : 2);
+    }
+  }
+
   function drawGrass(g, t, wind) {
     const r = prng(3);
     for (let i = 0; i < 220; i++) {
@@ -981,7 +1100,7 @@
   function frame(ms) {
     const t = ms / 1000;
     if (layersLost || probeG.getImageData(0, 0, 1, 1).data[3] === 0) redrawLayers();
-    const a = astro(Date.now());
+    const a = astro(nowMs());
     const host = G && G.host;
     const wind = host ? clamp(Math.log10((host.net_bps || 0) + 1) / 7, 0, 1) : .1;
     const sunEl = a.sun.el;
@@ -1009,6 +1128,7 @@
     drawWeeds(wg, t, wind);
     drawSnails(wg, t);
     for (const P of plants) drawMarker(wg, P, t);
+    drawBees(wg, t, dark);
     // ambient light: night blue, warm dusk, grey overcast
     const over = G ? ({ cloudy: .08, rainy: .2, stormy: .32 }[G.weather] || 0) : 0;
     wg.globalCompositeOperation = "source-atop";
@@ -1027,6 +1147,7 @@
     }
     ctx.drawImage(world, 0, 0);
     drawFlyers(t, dark);
+    drawLeaves(t, wind);
     drawRain(t, wind);
     drawLightning(t);
     // hover regions for the sky, the sun and the moon, the air
@@ -1036,7 +1157,7 @@
     hits.push({ kind: "air", x0: 0, y0: HORIZON - 26, x1: W, y1: H, z: 0 });
     // hover
     hovered = pointer ? pick(pointer.x, pointer.y) : null;
-    if (hovered && hovered.kind === "plant") drawHighlight(ctx, hovered.ref.box);
+    if (hovered && hovered.kind === "plant" && hovered.ref.box) drawHighlight(ctx, hovered.ref.box);
     else if (hovered && ["bed", "sign", "snail", "site", "weed", "sun", "moon", "windsock"].includes(hovered.kind)) drawHighlight(ctx, hovered);
     showCard(hovered, a);
   }
@@ -1062,7 +1183,9 @@
         if (p.image) rows.push([isPve() ? "Guest" : "Image", p.image]);
         if (p.status_text) rows.push([isPve() ? "Proxmox says" : "Docker says", p.status_text]);
         rows.push(["Drawn as", h.ref.kind === "bush" ? "hydrangea" : h.ref.kind]);
-        return { title: p.name, mono: true, pill: [LABEL[p.status], TONE[p.status]], note: p.meaning, rows };
+        const note = p.meaning + (isNew(p) ? " A bee is visiting: it was created less than a day ago (a deploy, or the container was recreated)." : "");
+        if (TL && TL.idx != null) rows.unshift(["At", fmtWhen(TL.frames[TL.idx].t)]);
+        return { title: p.name, mono: true, pill: [LABEL[p.status], TONE[p.status]], note, rows };
       }
       case "bed": {
         const b = h.ref.b, s = b.summary || {};
@@ -1088,8 +1211,11 @@
           return { title: "The sun", sub: "Real position for your location", rows: [["Elevation", `${Math.round(a.sun.el)}°`], ["Sunrise", fmtTime(s.rise)], ["Sunset", fmtTime(s.set)]] };
         }
         if (!host) return { title: "Sky", note: "CPU data is not available." };
-        return { title: "Sky = CPU", pill: [skyLook(G.weather, a.sun.el).name, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"], note: G.weather_text,
-          rows: [["CPU", fmtPct(host.cpu)], ["Load (1/5/15 min)", [host.load1, host.load5, host.load15].map((v) => v == null ? "—" : v.toFixed(2)).join(" / ")], ["Cores", String(host.cores)]] };
+        const ssn = season(nowMs());
+        return { title: "Sky = CPU", pill: [skyLook(G.weather, a.sun.el).name, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"],
+          note: G.weather_text + (ssn === "winter" && (G.weather === "rainy" || G.weather === "stormy") ? " In winter the rain falls as snow." : ""),
+          rows: [["CPU", fmtPct(host.cpu)], ["Load (1/5/15 min)", [host.load1, host.load5, host.load15].map((v) => v == null ? "—" : v.toFixed(2)).join(" / ")], ["Cores", String(host.cores)],
+            ["Season", `${ssn[0].toUpperCase() + ssn.slice(1)}: scenery from the date, not a metric`]] };
       }
       case "windsock": {
         const lv = Math.round(netLevel(host.net_bps) * 5);
@@ -1135,7 +1261,7 @@
     const key = JSON.stringify(c);
     if (key !== lastCardKey) {
       lastCardKey = key;
-      card.replaceChildren();
+      kids(card);
       const head = el("div", "tr-card-head");
       head.append(el("strong", c.mono ? "tr-card-title tr-mono" : "tr-card-title", c.title));
       if (c.pill) head.append(el("span", `tr-pill tr-${c.pill[1]}`, c.pill[0]));
@@ -1163,8 +1289,10 @@
     const b = cv.getBoundingClientRect();
     return { x: (ev.clientX - b.left) * W / b.width, y: (ev.clientY - b.top) * H / b.height };
   }
-  cv.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") { pointer = where(ev); if (reduced) frame(performance.now()); } });
-  cv.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !pinned) { pointer = null; card.hidden = true; } });
+  if (window.PointerEvent) {
+    cv.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") { pointer = where(ev); if (reduced) frame(performance.now()); } });
+    cv.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !pinned) { pointer = null; card.hidden = true; } });
+  }
   function tap(ev) {
     const p = where(ev);
     if (pinned && pointer && Math.hypot(p.x - pointer.x, p.y - pointer.y) < 4) { pinned = false; pointer = null; card.hidden = true; return; }
@@ -1172,12 +1300,23 @@
     if (reduced) frame(performance.now());
   }
   let downAt = null;                       // on touch screens a tap shows a card, a swipe scrolls the garden
-  cv.addEventListener("pointerdown", (ev) => { if (ev.pointerType === "mouse") tap(ev); else downAt = [ev.clientX, ev.clientY]; });
-  cv.addEventListener("pointerup", (ev) => {
-    if (ev.pointerType !== "mouse" && downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 10) tap(ev);
-    downAt = null;
-  });
-  cv.addEventListener("pointercancel", () => { downAt = null; });
+  if (window.PointerEvent) {
+    cv.addEventListener("pointerdown", (ev) => { if (ev.pointerType === "mouse") tap(ev); else downAt = [ev.clientX, ev.clientY]; });
+    cv.addEventListener("pointerup", (ev) => {
+      if (ev.pointerType !== "mouse" && downAt && Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) < 10) tap(ev);
+      downAt = null;
+    });
+    cv.addEventListener("pointercancel", () => { downAt = null; });
+  } else {                                 // Safari before 13 (old iPads): touch events
+    const one = (ev) => { const t = ev.changedTouches[0]; return { clientX: t.clientX, clientY: t.clientY, pointerType: "touch" }; };
+    cv.addEventListener("touchstart", (ev) => { const t = one(ev); downAt = [t.clientX, t.clientY]; }, { passive: true });
+    cv.addEventListener("touchend", (ev) => {
+      const t = one(ev);
+      if (downAt && Math.hypot(t.clientX - downAt[0], t.clientY - downAt[1]) < 10) tap(t);
+      downAt = null;
+    });
+    cv.addEventListener("touchcancel", () => { downAt = null; });
+  }
   scroller.addEventListener("scroll", () => { if (pinned) { pinned = false; pointer = null; card.hidden = true; } }, { passive: true });
 
   // ================================================================== HUD
@@ -1196,10 +1335,10 @@
   }
   const tone3 = (v, warn, bad) => v == null ? "muted" : (v >= bad ? "bad" : (v >= warn ? "warn" : "ok"));
   function renderHud() {
-    hud.replaceChildren();
+    kids(hud);
     if (!G || !G.available) { hud.append(tile("Status", "No data", "the data source does not answer", null, "muted", "")); return; }
     const h = G.host;
-    const look = skyLook(G.weather, astro(Date.now()).sun.el);
+    const look = skyLook(G.weather, astro(nowMs()).sun.el);
     hud.append(tile("Weather", `${look.icon} ${look.label}`, G.weather_text, null, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok", "sky"));
     if (h) {
       hud.append(tile("CPU", fmtPct(h.cpu), `${h.cores} core${h.cores === 1 ? "" : "s"}`, h.cpu, tone3(h.cpu, 50, 85), "clouds · rain"));
@@ -1239,6 +1378,8 @@
   function renderCaption() {
     if (!G || !G.available) { caption.textContent = "The data source does not answer: the garden is in the dark."; return; }
     const d = new Date((G.generated_at || 0) * 1000);
+    if (KIOSK) { caption.textContent = `${G.name ? G.name + " · " : ""}${fmtTime(d)}`; return; }
+    if (TL && TL.idx != null) { caption.textContent = `⏪ ${fmtWhen(TL.frames[TL.idx].t)} · the garden as it was`; return; }
     const narrow = root.clientWidth < 560;
     caption.textContent = narrow ? `${fmtTime(d)} · ${scrollable ? "swipe ↔ · " : ""}tap anything`
       : `Updated ${fmtTime(d)} · ${scrollable ? "scroll ↔ for the whole garden · " : ""}hover or tap anything`;
@@ -1260,9 +1401,11 @@
         return;
       }
       if (!r.ok) throw new Error(String(r.status));
-      G = await r.json();
+      LIVE = G = await r.json();
       if (G.location && typeof G.location.lat === "number") { LAT = G.location.lat; LON = G.location.lon; }
-      layout(); renderHud(); renderCaption(); renderTitle();
+      layout();
+      if (TL && TL.idx != null) showFrame(TL.idx);
+      renderHud(); renderCaption(); renderTitle(); dim();
       alertBox.hidden = G.reachable !== false;
       if (G.reachable === false) {
         const since = G.unreachable_since ? ` since ${fmtTime(new Date(G.unreachable_since * 1000))}` : "";
@@ -1270,7 +1413,7 @@
           (G.available ? "What you see is the last known state." : "There is nothing to show yet.");
       }
       if (reduced) frame(performance.now());
-    } catch {
+    } catch (e) {
       alertBox.textContent = "Refresh failed: retrying in a minute.";
       alertBox.hidden = false;
     }
@@ -1283,7 +1426,7 @@
       const r = await fetch(box.dataset.diaryUrl, { credentials: "same-origin", cache: "no-store", headers: AUTH });
       if (!r.ok) return;
       const pages = await r.json();
-      box.replaceChildren();
+      kids(box);
       if (!pages.length) { box.append(el("li", "tr-diary-empty", "The first page will appear after the first night.")); return; }
       for (const p of pages) {
         const li = el("li", `tr-page tr-w-${String(p.weather).replace(/[^a-z]/g, "")}`);   // pages can come from another server
@@ -1294,12 +1437,156 @@
         li.append(h, el("p", "", p.text));
         box.append(li);
       }
-    } catch { /* the diary is optional */ }
+    } catch (e) { /* the diary is optional */ }
+  }
+
+  // ================================================================== time slider
+  const STATUS_OF = { b: "blooming", g: "green", s: "starting", k: "sick", w: "wilted", d: "dormant" };
+  let playing = null;
+  async function loadHistory() {
+    const url = root.dataset.historyUrl;
+    if (!url || KIOSK) return;
+    try {
+      const r = await fetch(url, { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json", ...AUTH } });
+      if (!r.ok) return;
+      const h = await r.json();
+      const frames = (h.frames || []).filter((f) => f.p != null || f.cpu != null);
+      if (frames.length < 3) { timeBar.hidden = true; return; }
+      const idx = TL ? TL.idx : null;
+      TL = { names: h.names || [], sites: h.sites || [], frames, weather_text: h.weather_text || {}, idx: null };
+      TL.at = {};
+      TL.names.forEach((n, i) => { TL.at[n] = i; });
+      range.max = String(frames.length);
+      if (idx == null) range.value = range.max;
+      else showFrame(Math.min(idx, frames.length - 1));
+      timeBar.hidden = false;
+    } catch (e) { /* the slider is optional */ }
+  }
+  // the garden at one sample: the live garden, with the numbers and the plant states of then
+  function showFrame(i) {
+    if (!TL || !LIVE) return;
+    TL.idx = i;
+    const f = TL.frames[i], ago = (Date.now() / 1000 - f.t) / 86400;
+    const v = Object.assign({}, LIVE, { generated_at: f.t });
+    if (LIVE.host) {
+      const h = v.host = Object.assign({}, LIVE.host);
+      for (const [k, x] of [["cpu", f.cpu], ["ram", f.ram], ["disk", f.disk], ["load1", f.load1], ["net_bps", f.net]]) h[k] = x == null ? null : x;
+      if (f.cores) h.cores = f.cores;
+      h.load5 = h.load15 = null;
+      h.ram_used = h.ram_total && f.ram != null ? h.ram_total * f.ram / 100 : null;
+      h.disk_free = h.disk_total && f.disk != null ? h.disk_total * (1 - f.disk / 100) : null;
+    }
+    v.weather = f.w || "unknown";
+    v.weather_text = TL.weather_text[v.weather] || LIVE.weather_text;
+    if (LIVE.sites && f.s != null) {
+      const list = LIVE.sites.list.map((x) => {
+        const j = TL.sites.indexOf(x.url), d = j < 0 ? "." : f.s[j];
+        return Object.assign({}, x, { up: d === "1" ? true : (d === "0" ? false : x.up), latency_ms: null });
+      });
+      v.sites = Object.assign({}, LIVE.sites, { list, up: list.filter((x) => x.up).length });
+    }
+    if (LIVE.updates && f.u != null) {
+      const sec = f.sec || 0;
+      v.updates = Object.assign({}, LIVE.updates, { pending: f.u, security: sec, reboot_required: !!f.rb, reboot_days: null,
+        weeds: Math.min(30, Math.ceil(Math.max(0, f.u - sec) / 4)), thistles: Math.min(30, sec) });
+    }
+    v.snails = Array.isArray(f.sn) ? f.sn : [];
+    for (const P of plants) {
+      const j = TL.at[P.live.name], c = f.p == null || j == null ? "." : f.p[j];
+      if (c === "." || !STATUS_OF[c]) { P.p = Object.assign({}, P.live, { absent: f.p != null }); continue; }
+      const st = STATUS_OF[c], age = P.live.age_days == null ? null : P.live.age_days - ago;
+      P.p = Object.assign({}, P.live, { status: st, meaning: (LIVE.statuses || {})[st] || P.live.meaning,
+        age_days: age == null || age < 0 ? null : age, restarts: 0, status_text: null });
+    }
+    G = v;
+    range.value = String(i);
+    timeLabel.textContent = fmtWhen(f.t);
+    liveBtn.hidden = false;
+    renderHud(); renderCaption();
+    if (reduced) frame(performance.now());
+  }
+  function goLive() {
+    stopPlay();
+    if (TL) TL.idx = null;
+    for (const P of plants) P.p = P.live;
+    G = LIVE;
+    range.value = range.max;
+    timeLabel.textContent = "Live";
+    liveBtn.hidden = true;
+    renderHud(); renderCaption();
+    if (reduced) frame(performance.now());
+  }
+  function stopPlay() { if (playing) { clearInterval(playing); playing = null; playBtn.textContent = "▶"; } }
+  range.addEventListener("input", () => {
+    stopPlay();
+    const i = Number(range.value);
+    if (!TL || i >= TL.frames.length) goLive(); else showFrame(i);
+  });
+  liveBtn.addEventListener("click", goLive);
+  playBtn.addEventListener("click", () => {
+    if (playing) { stopPlay(); return; }
+    if (!TL) return;
+    let i = TL.idx == null ? 0 : TL.idx;
+    playBtn.textContent = "❚❚";
+    showFrame(i);
+    playing = setInterval(() => {                       // 24 hours in about half a minute
+      i += 1;
+      if (i >= TL.frames.length) goLive(); else showFrame(i);
+    }, 110);
+  });
+
+  // ================================================================== kiosk: a wall screen
+  let panX = 0, panDir = 1, panWait = 4000, lastPan = 0;
+  function pan(ms) {
+    const dt = Math.min(200, ms - lastPan);
+    lastPan = ms;
+    if (!KIOSK || !scrollable || pinned) return;
+    if (panWait > 0) { panWait -= dt; return; }
+    const max = scroller.scrollWidth - scroller.clientWidth;
+    panX = clamp(panX + panDir * dt * .025, 0, max);             // 25 screen pixels a second
+    if (panX >= max || panX <= 0) { panDir = -panDir; panWait = 8000; }
+    scroller.scrollLeft = Math.round(panX);
+  }
+  function dim() {
+    const on = KIOSK && OPT.dim !== "off" && astro(Date.now()).sun.el < -6;
+    document.documentElement.classList.toggle("tr-dim", on);
+  }
+  let wakeLock = null;
+  async function keepAwake() {
+    try {
+      if (KIOSK && navigator.wakeLock && !document.hidden && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+      }
+    } catch (e) { /* not allowed here (plain http), never mind */ }
+  }
+  if (KIOSK) {
+    keepAwake();
+    setInterval(dim, 60000);
+    let shift = 0;                                           // a pixel or two now and then: no burn-in
+    setInterval(() => {
+      shift = (shift + 1) % 4;
+      const main = root.closest("main") || root;
+      main.style.transform = `translate(${[0, 2, 2, 0][shift]}px, ${[0, 0, 2, 2][shift]}px)`;
+    }, 300000);
+    setTimeout(() => location.reload(), 6 * 3600 * 1000);   // a long-running screen picks up new versions
+    const every = Number(OPT.cycle);
+    if (every >= 10) setTimeout(nextGarden, every * 1000);
+  }
+  async function nextGarden() {                            // kiosk with cycle=: the next garden, then the greenhouse
+    try {
+      const r = await fetch("/api/greenhouse", { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json", ...AUTH } });
+      const ids = (await r.json()).gardens.map((g) => g.id);
+      if (ids.length < 2) return;
+      const here = (/[?&]g=([^&]+)/.exec(root.dataset.stateUrl) || [])[1];
+      const i = ids.indexOf(here ? decodeURIComponent(here) : ids[0]);
+      location.href = (i < 0 || i + 1 >= ids.length ? "/" : `/g/${encodeURIComponent(ids[i + 1])}`) + location.hash;
+    } catch (e) { setTimeout(nextGarden, 60000); }
   }
 
   let last = 0;
   function loop(ms) {
-    if (ms - last >= FPS_MS) { last = ms; frame(ms); }
+    if (ms - last >= FPS_MS) { last = ms; frame(ms); pan(ms); }
     requestAnimationFrame(loop);
   }
   function resize(w) {
@@ -1312,7 +1599,11 @@
   function fit() {
     const avail = scroller.clientWidth || root.clientWidth || W;
     const min = window.matchMedia && window.matchMedia("(pointer: fine)").matches ? 1.25 : MIN_SCALE;   // fingers need bigger
-    const scale = Math.max(avail / W, min);
+    let scale = Math.max(avail / W, min);
+    if (KIOSK) {                                             // fill the height of the screen, pan if wider
+      const availH = window.innerHeight - hud.offsetHeight - 22;
+      scale = clamp(availH / H, 1, Math.max(avail / W, 3.2));
+    }
     cv.style.width = `${Math.round(W * scale)}px`;
     cv.style.height = `${Math.round(H * scale)}px`;
     scrollable = Math.round(W * scale) > avail + 1;
@@ -1328,9 +1619,10 @@
     skyCache = null; skyKey = ""; sceneCache = null; bedCache = null; bedKey = ""; cloudSprites.clear();
     probeG.fillStyle = "#010203"; probeG.fillRect(0, 0, 1, 1);
   }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { redrawLayers(); load(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { redrawLayers(); load(); keepAwake(); } });
   window.addEventListener("pageshow", redrawLayers);
-  load(); loadDiary();
+  load().then(() => { loadHistory(); if (KIOSK) fit(); }); loadDiary();
+  setInterval(loadHistory, 600000);
   setInterval(load, 60000);   // also refreshes the HUD, so the weather name follows sunset within a minute
   if (reduced) { frame(0); setInterval(() => frame(performance.now()), 60000); }
   else requestAnimationFrame(loop);
