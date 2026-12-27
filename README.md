@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="https://sickdon.github.io/Terrarium/"><b>Live demo</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-terrarium-sees">What it sees</a> ·
   <a href="#how-to-read-the-garden">How to read it</a> ·
@@ -86,6 +87,9 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 
 ### Try the demo
 
+**Online, nothing to install: [sickdon.github.io/Terrarium](https://sickdon.github.io/Terrarium/)** —
+five made-up servers in a greenhouse, with their time slider and diary. Or on your machine:
+
 ```bash
 docker run --rm -p 127.0.0.1:8080:8080 -e TERRARIUM_DEMO=greenhouse ghcr.io/sickdon/terrarium:1
 # open http://127.0.0.1:8080   demos: greenhouse | calm | busy | storm | trouble | proxmox
@@ -108,10 +112,20 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.7.0/terrarium_garden-1.7.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.8.0/terrarium_garden-1.8.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
+
+### On a home server: Unraid, CasaOS, TrueNAS, Proxmox
+
+| Platform | How |
+|---|---|
+| **Proxmox VE**, Debian, Ubuntu, Raspberry Pi OS | In a Debian 12 LXC container (or any Debian/Ubuntu host): `curl -fsSL https://raw.githubusercontent.com/sickdon/Terrarium/main/deploy/install.sh \| sudo sh`. A systemd service, settings in `/etc/terrarium.env`; run it again to upgrade. Then [Proxmox VE](#proxmox-ve) for the token. |
+| **Unraid** | Docker → Add Container → Template URL: `https://raw.githubusercontent.com/sickdon/Terrarium/main/deploy/unraid/terrarium.xml` |
+| **CasaOS**, ZimaOS | App Store → Custom Install → Import: [`deploy/casaos/docker-compose.yml`](deploy/casaos/docker-compose.yml) |
+| **TrueNAS SCALE** (24.10+) | Apps → Discover Apps → ⋮ → Install via YAML: the release's `docker-compose.yml` |
+| **Portainer**, Dockge, Komodo | A new stack from the release's `docker-compose.yml` |
 
 ### From source
 
@@ -462,6 +476,17 @@ read it through DNS rebinding. The greenhouse never follows redirects, so a serv
 or its token, anywhere else. It shows container names,
 images and site URLs: if you publish it, put it behind a reverse proxy with authentication. Never give
 it a writable Docker socket. See [SECURITY.md](SECURITY.md).
+
+Every release is built by GitHub Actions from its tag, and you can check it: the image is signed
+with cosign (keyless) and has an SBOM and build provenance; the wheel and the source archive have
+build provenance attestations.
+
+```bash
+cosign verify ghcr.io/sickdon/terrarium:1 \
+  --certificate-identity-regexp '^https://github.com/sickdon/Terrarium/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify terrarium_garden-*.whl --repo sickdon/Terrarium
+```
 
 ## Contributing
 

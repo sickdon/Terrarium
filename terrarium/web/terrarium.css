@@ -159,3 +159,9 @@
 .tr-kiosk .tr-canvas { margin: 0 auto; }
 .tr-kiosk .tr-caption { font-size: .9rem; }
 .tr-kiosk.tr-dim .tr-main { -webkit-filter: brightness(.55); filter: brightness(.55); }   /* at night */
+
+/* ------------------------------------------------------------ the online demo */
+.tr-demo { margin: 0 0 14px; padding: 8px 12px; border-radius: 8px; background: #fff4dc; color: #5a3d00; font-size: .92rem; }
+.tr-demo a { color: inherit; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .tr-demo { background: #3a2e12; color: #f2d79a; } }
+.tr-kiosk .tr-demo { display: none; }

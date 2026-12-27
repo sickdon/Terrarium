@@ -7,6 +7,25 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-27
+
+### Added
+
+- **An online demo** on GitHub Pages: five made-up servers with their time slider and diary,
+  rebuilt every day (`tools/build_demo.py`).
+- **Home-server installs**: an Unraid template, a CasaOS/ZimaOS app, and `deploy/install.sh` for
+  Debian, Ubuntu, Raspberry Pi OS and Proxmox LXC containers (a hardened systemd service, the wheel
+  checked against `SHA256SUMS`, run again to upgrade).
+- **Verifiable releases**: the image is signed with cosign (keyless) and carries an SBOM and build
+  provenance; the wheel and the source archive have provenance attestations.
+- Publishing to PyPI with trusted publishing, as soon as it is enabled for the project.
+
+### Changed
+
+- Every GitHub Action is pinned to a commit.
+- The greenhouse takes `data-garden-url`, and a garden `data-greenhouse-url`, for pages served
+  somewhere else than the root.
+
 ## [1.7.0] - 2026-12-27
 
 ### Added
@@ -178,7 +197,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/sickdon/Terrarium/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sickdon/Terrarium/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/sickdon/Terrarium/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/sickdon/Terrarium/compare/v1.4.0...v1.5.0

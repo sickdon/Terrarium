@@ -1,6 +1,7 @@
 /*! Terrarium greenhouse — every server, a garden. MIT License. */
 // Usage: <div data-terrarium-greenhouse data-url="/api/greenhouse"></div>  (+ terrarium.css)
-// Each card links to /g/<id>, the full garden of that server. Refreshed every 60 s.
+// Each card links to /g/<id>, the full garden of that server (data-garden-url="/g/{id}" to change it).
+// Refreshed every 60 s.
 // No dependencies, no inline scripts or styles: works under a strict Content-Security-Policy.
 // #kiosk: a wall screen (no header, the screen stays on); #kiosk&cycle=30: show every garden in turn.
 (() => {
@@ -13,6 +14,7 @@
   const CYCLE = Number((/(?:^#|[#&])cycle=(\d+)/.exec(location.hash) || [])[1] || 0);
   if (KIOSK) document.documentElement.classList.add("tr-kiosk");
   const TW = 160, TH = 90;
+  const gardenUrl = (id) => (root.dataset.gardenUrl || "/g/{id}").replace("{id}", encodeURIComponent(id));
 
   // ------------------------------------------------------------------ helpers
   function el(tag, cls, text) {
@@ -213,7 +215,7 @@
   function card(entry, a) {
     const g = entry.garden || {}, h = g.host || {};
     const link = el("a", `tr-gh-card tr-gh-${a.tone}`);
-    link.href = `/g/${encodeURIComponent(entry.id)}${location.hash}`;       // the token and the kiosk options too
+    link.href = gardenUrl(entry.id) + location.hash;                        // the token and the kiosk options too
     const cv = el("canvas", "tr-gh-thumb");
     cv.width = TW; cv.height = TH;
     cv.setAttribute("role", "img");
@@ -257,7 +259,7 @@
     items.sort((x, y) => y.a.score - x.a.score || x.e.name.localeCompare(y.e.name));
     kids(grid, ...items.map(({ e, a }) => card(e, a)));
     if (KIOSK && CYCLE >= 10 && !cycling && items.length) {       // then every garden in turn, and back here
-      cycling = setTimeout(() => { location.href = `/g/${encodeURIComponent(data.gardens[0].id)}${location.hash}`; }, CYCLE * 1000);
+      cycling = setTimeout(() => { location.href = gardenUrl(data.gardens[0].id) + location.hash; }, CYCLE * 1000);
     }
     const need = items.filter((i) => i.a.tone === "bad").length, look = items.filter((i) => i.a.tone === "warn").length;
     const parts = [`${items.length} garden${items.length === 1 ? "" : "s"}`];

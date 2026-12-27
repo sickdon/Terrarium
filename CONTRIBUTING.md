@@ -39,6 +39,8 @@ at once) draw every element without a real server.
 | `terrarium/export.py` | `/api/summary` and `/metrics` |
 | `terrarium/sources/` | Where the numbers come from: `local`, `docker`, `proxmox`, `prometheus`, `probes`, `demo` |
 | `terrarium/web/` | The front end: `terrarium.js` draws a garden, `greenhouse.js` the greenhouse, `terrarium.css` styles both |
+| `tools/build_demo.py` | The static online demo (GitHub Pages) |
+| `deploy/` | Unraid and CasaOS templates, the systemd service and its install script |
 
 ## Principles
 
@@ -70,8 +72,18 @@ to change.
 2. Set `__version__` in `terrarium/__init__.py` to the same version.
 3. Commit, then `git tag v1.2.3 && git push origin v1.2.3`.
 
-The release workflow runs the checks, publishes the Docker image to GitHub Container Registry,
-builds the Python package and creates the GitHub release with its notes and files.
+The release workflow runs the checks, publishes the Docker image to GitHub Container Registry
+(signed with cosign, with an SBOM and provenance), builds the Python package with provenance
+attestations and creates the GitHub release with its notes and files. Every action is pinned to a
+commit; Dependabot proposes the updates.
+
+**PyPI**, once: on pypi.org add a *pending trusted publisher* for the project `terrarium-garden`
+(owner `sickdon`, repository `Terrarium`, workflow `release.yml`, environment `pypi`), then set the
+repository variable `PYPI` to `true` (Settings → Secrets and variables → Actions → Variables). From
+the next tag on, the release also goes to PyPI, with no token stored anywhere.
+
+**The online demo** is built by `tools/build_demo.py` every day and published on GitHub Pages
+(Settings → Pages → Source: GitHub Actions).
 
 By contributing you agree that your work is released under the [MIT License](LICENSE) and that you
 will follow the [Code of Conduct](CODE_OF_CONDUCT.md).

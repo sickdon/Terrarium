@@ -1,0 +1,31 @@
+# Terrarium as a service, without Docker. deploy/install.sh puts it in /etc/systemd/system.
+# Settings go in /etc/terrarium.env (one VARIABLE=value per line, see the README).
+[Unit]
+Description=Terrarium: the server drawn as a garden
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=terrarium
+Group=terrarium
+EnvironmentFile=-/etc/terrarium.env
+Environment=TERRARIUM_DATA=/var/lib/terrarium
+ExecStart=/opt/terrarium/bin/terrarium
+Restart=on-failure
+RestartSec=5
+StateDirectory=terrarium
+# read-only everywhere but its own data folder
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

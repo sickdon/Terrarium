@@ -1575,12 +1575,14 @@
   }
   async function nextGarden() {                            // kiosk with cycle=: the next garden, then the greenhouse
     try {
-      const r = await fetch("/api/greenhouse", { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json", ...AUTH } });
+      const r = await fetch(root.dataset.greenhouseUrl || "/api/greenhouse", { credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json", ...AUTH } });
       const ids = (await r.json()).gardens.map((g) => g.id);
       if (ids.length < 2) return;
-      const here = (/[?&]g=([^&]+)/.exec(root.dataset.stateUrl) || [])[1];
-      const i = ids.indexOf(here ? decodeURIComponent(here) : ids[0]);
-      location.href = (i < 0 || i + 1 >= ids.length ? "/" : `/g/${encodeURIComponent(ids[i + 1])}`) + location.hash;
+      const here = root.dataset.garden || decodeURIComponent((/[?&]g=([^&]+)/.exec(root.dataset.stateUrl) || [])[1] || "");
+      const i = ids.indexOf(here || ids[0]);
+      const back = document.querySelector("[data-terrarium-back]");
+      location.href = (i < 0 || i + 1 >= ids.length ? (back ? back.getAttribute("href") : "/")
+        : (root.dataset.gardenUrl || "/g/{id}").replace("{id}", encodeURIComponent(ids[i + 1]))) + location.hash;
     } catch (e) { setTimeout(nextGarden, 60000); }
   }
 
