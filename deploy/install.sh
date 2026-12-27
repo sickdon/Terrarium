@@ -60,9 +60,10 @@ if [ ! -f /etc/terrarium.env ]; then
 # It listens on 127.0.0.1. To open it on your network (it has no login: LAN or VPN only):
 # TERRARIUM_HOST=0.0.0.0
 # TERRARIUM_HOSTS=terrarium.lan,192.168.1.30
-# TERRARIUM_TZ=Europe/Rome
-# TERRARIUM_LAT=41.9
-# TERRARIUM_LON=12.5
+# Time zone, clock and sky come from this machine; set these only to change them:
+# TERRARIUM_TZ=Australia/Sydney
+# TERRARIUM_LAT=-33.87
+# TERRARIUM_LON=151.21
 # TERRARIUM_SITES=https://example.org
 # TERRARIUM_NTFY=https://ntfy.sh/a-long-random-name
 # Containers: a read-only Docker socket proxy (see the README), not the socket itself

@@ -61,13 +61,13 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
   webhook (Slack, Discord, Gotify…) or e-mail; and another one when it is fine again.
 - 🏠 **Home Assistant, Homepage and Prometheus**: `/api/summary` is one small JSON for a status
   light, `/metrics` has every number of every garden.
-- 🌙 **The real sky**: sun, night and moon phase for your location.
+- 🌙 **The real sky**: sun, night and moon phase where the server is, found from its time zone.
 - 📓 **A diary**: every night the server writes a short page about its day.
 - ⏪ **A time slider**: drag back through the last 24 hours, or press ▶ and watch the day go by:
   the night it rained (CPU), the hour a container went down, the real sky of that moment.
 - 🐝 **Bees and seasons**: a bee visits every container created in the last day (a deploy), and the
-  garden has the real season: snow in winter (the CPU rain falls as snow), blossom in spring,
-  falling leaves in autumn.
+  garden has the real season where the server is: snow on the ground in winter, blossom in spring,
+  falling leaves in autumn (scenery only: the sky and the rain are always the CPU).
 - 🖼 **A wall screen**: `#kiosk` fills the screen, pans along a long garden, keeps the screen on and
   dims at night; installable on the home screen, and it runs on old iPads (iOS 12 and later).
 - 🔍 **Exact on hover**: every element has a card with the real numbers, and the indicators above the
@@ -115,7 +115,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.9.0/terrarium_garden-1.9.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.10.0/terrarium_garden-1.10.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -153,7 +153,7 @@ can read. A part it cannot read is simply left out of the picture, never guessed
 | Butterflies | The websites you list, checked every minute, and their https certificates | `TERRARIUM_SITES=https://a.example,https://b.example` |
 | Weeds and thistles | Pending updates: `apt-check` on the host, or Ubuntu's login-banner summary | Nothing on the host; in Docker mount `/var/lib/update-notifier` read-only (Ubuntu) |
 | The reboot sign | `/var/run/reboot-required`, and a newer kernel in `/boot` than the running one | Nothing on the host; in Docker mount `/boot` read-only |
-| Sun and moon | Your coordinates | `TERRARIUM_LAT` / `TERRARIUM_LON` (optional) |
+| Sun, moon, season | The machine's time zone (`Australia/Sydney` → the sky of Sydney); in UTC, the browser's | Nothing (in Docker the Compose file mounts `/etc/localtime`); `TERRARIUM_LAT` / `TERRARIUM_LON` to be exact |
 
 So in practice:
 
@@ -185,8 +185,8 @@ read-only paths above, as an unprivileged user.
 | 🪧 Sign | A **reboot is required**, with how many days it has been waiting and why (hover it) |
 | 🐌 Snails | Containers outside any project: test runs, `docker run` |
 | 🐝 Bees | A container **created less than a day ago**: a deploy, or a container recreated (they sleep at night) |
-| 🌙 Sky | The **real** sun, night and moon phase for your location |
-| ❄️ 🌸 🍂 Season | The **real** season for your location: snow in winter, blossom in spring, falling leaves in autumn. Scenery only; in winter the rain (CPU) falls as snow |
+| 🌙 Sky | The **real** sun, night and moon phase where the server is, and its local time |
+| ❄️ 🌸 🍂 Season | The **real** season where the server is (south of the equator too): snow on the ground in winter, blossom in spring, falling leaves in autumn. Scenery only: the sky and the rain are always the CPU |
 
 The indicators above the picture show the exact numbers, and every element has a hover card
 (tap on phones). Nothing is drawn from made-up data, except in demo mode.
@@ -419,8 +419,9 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `TERRARIUM_HOST` / `TERRARIUM_PORT` | `127.0.0.1` / `8080` | Where to listen |
 | `TERRARIUM_DATA` | `./terrarium-data` | Folder of the SQLite file (samples and diary) |
 | `TERRARIUM_DEMO` | — | `calm`, `busy`, `storm` or `trouble`: a made-up server |
-| `TERRARIUM_TZ` | system | Timezone in which the diary closes its days |
-| `TERRARIUM_LAT` / `TERRARIUM_LON` | guessed from the browser's timezone | Location of the sun and moon |
+| `TERRARIUM_TZ` | the machine's | Time zone of the clocks, the season and the diary's midnight. Found by itself: on the machine, or in Docker from the host's `/etc/localtime` mounted at `TERRARIUM_LOCALTIME` (as in the Compose file), or `TZ` |
+| `TERRARIUM_LAT` / `TERRARIUM_LON` | the main city of the time zone | Where the sun and the moon are (`Australia/Sydney` is Sydney). A machine in UTC has no place: then the browser's time zone is used |
+| `TERRARIUM_LOCALTIME` | — | A mounted copy of the host's `/etc/localtime` (Docker), to find its time zone |
 | `PROMETHEUS_URL`, `PROMETHEUS_SELECTOR` | — | Read host, containers, sites and updates from Prometheus |
 | `DOCKER_URL` | — | `unix:///path.sock` or `http://proxy:2375`: containers with health, restarts and exit codes |
 | `TERRARIUM_PARKED` | — | Comma-separated containers stopped on purpose (or label them `terrarium.parked=true`) |

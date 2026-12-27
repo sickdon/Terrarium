@@ -83,7 +83,8 @@ def build(out: Path, now: float | None = None) -> None:
                 snap = past(scenario, demo.snapshot(now=t), (now - t) / 3600)
                 store.add_sample(t, sample_from(snap, garden.build(snap, now=t)))
             store.write_missing(now, TZ)
-            g = garden.build(demo.snapshot(now=now), now=now, location=LOCATION, name=name, sources=src.describe())
+            g = garden.build(demo.snapshot(now=now), now=now, location=LOCATION, name=name, sources=src.describe(),
+                             timezone="Europe/Rome")
             (out / "api" / f"garden-{name}.json").write_text(json.dumps(g, separators=(",", ":")))
             (out / "api" / f"history-{name}.json").write_text(json.dumps(store.history(now - 86400, now + 1), separators=(",", ":")))
             (out / "api" / f"diary-{name}.json").write_text(json.dumps(store.pages(), separators=(",", ":")))

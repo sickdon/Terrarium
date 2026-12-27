@@ -20,8 +20,8 @@
       "Una per container, nella fioriera del suo progetto Compose; su Proxmox una per VM o container LXC, nella fioriera del suo pool. Tutte le piante di una specie sono uguali: i tulipani rossi, le rose rosa, le margherite bianche, i girasoli gialli, la lavanda viola, le ortensie blu, i fiori dei cactus magenta.",
     "Open flower = healthy · coloured bud = running without a healthcheck · grey petals and ⚠ = unhealthy · brown, bent and ✖ = stopped unexpectedly · pale bud and z = stopped on purpose or a finished one-off job.":
       "Fiore aperto = sano · bocciolo colorato = acceso senza healthcheck · petali grigi e ⚠ = non sta bene · marrone, piegato e ✖ = fermo all'improvviso · bocciolo pallido e z = fermo di proposito, o un job finito bene.",
-    "CPU: sun, then clouds, rain and a storm when the load is above 1.5× the cores. Sun, moon phase and night are the real ones for your location.":
-      "CPU: sole, poi nuvole, pioggia e tempesta quando il carico supera 1,5 volte i core. Sole, fase della luna e notte sono quelli veri del tuo luogo.",
+    "CPU: sun, then clouds, rain and a storm when the load is above 1.5× the cores. Sun, moon phase and night are the real ones where the server is.":
+      "CPU: sole, poi nuvole, pioggia e tempesta quando il carico supera 1,5 volte i core. Sole, fase della luna e notte sono quelli veri di dove si trova il server.",
     "Network traffic (in + out). The windsock hangs when the network is quiet and stands straight out when it is busy: one more stripe for every ten times the traffic (1 KB/s, 10 KB/s, 100 KB/s, 1 MB/s, 10 MB/s). White wind lines cross the garden from left to right, more and faster with more traffic.":
       "Traffico di rete (in entrata + in uscita). La manica a vento pende quando la rete è tranquilla e si tende quando è intensa: una striscia in più ogni dieci volte il traffico (1 KB/s, 10 KB/s, 100 KB/s, 1 MB/s, 10 MB/s). Linee di vento bianche attraversano il giardino da sinistra a destra, più numerose e veloci con più traffico.",
     "Memory: from 75% used, mist settles behind the planters, thicker towards 100%. No mist = memory is fine.":
@@ -35,8 +35,8 @@
     "Containers outside any project: test runs and one-off docker run.": "Container fuori da ogni progetto: test e docker run usa e getta.",
     "A bee visits a plant created less than a day ago: a deploy, or a container that was recreated. They sleep at night.":
       "Un'ape visita una pianta creata meno di un giorno fa: un deploy, o un container ricreato. Di notte dormono.",
-    "Snow in winter, blossom in spring, falling leaves in autumn: the real season for your location, scenery only. In winter the rain (CPU) falls as snow.":
-      "Neve d'inverno, fiori in primavera, foglie che cadono in autunno: la stagione vera del tuo luogo, solo paesaggio. D'inverno la pioggia (CPU) cade come neve.",
+    "Snow on the ground in winter, blossom in spring, falling leaves in autumn: the real season where the server is, scenery only. The sky and the rain are always the CPU.":
+      "Neve per terra d'inverno, fiori in primavera, foglie che cadono in autunno: la stagione vera di dove si trova il server, solo paesaggio. Il cielo e la pioggia sono sempre la CPU.",
     "Under the garden: drag it back to see the garden as it was in the last 24 hours (sky, weather, plants, sites), or press ▶ to watch the day go by.":
       "Sotto il giardino: trascinala indietro per vedere il giardino com'era nelle ultime 24 ore (cielo, tempo, piante, siti), o premi ▶ per veder scorrere la giornata.",
     "Every night the server writes a page about the day that just ended. On a wall screen or an old tablet, add #kiosk to the address.":
@@ -59,9 +59,9 @@
     "{n} security": "{n} di sicurezza", "reboot needed": "riavvio necessario", "reboot needed · {d} d": "riavvio necessario · {d} g",
     // weather names
     "Sunny": "Sereno", "Clear sky": "Cielo limpido", "Clear night": "Notte serena", "Breezy": "Ventilato",
-    "Cloudy": "Nuvoloso", "Rainy": "Pioggia", "Stormy": "Tempesta", "Snow": "Neve", "Snowstorm": "Tormenta",
+    "Cloudy": "Nuvoloso", "Rainy": "Pioggia", "Stormy": "Tempesta",
     "sunny": "sereno", "clear sky": "cielo limpido", "clear night": "notte serena", "breezy": "ventilato",
-    "cloudy": "nuvoloso", "rainy": "pioggia", "stormy": "tempesta", "snowy": "neve", "snowstorm": "tormenta", "unknown": "sconosciuto",
+    "cloudy": "nuvoloso", "rainy": "pioggia", "stormy": "tempesta", "unknown": "sconosciuto",
     "Clear sky: the CPU is almost idle": "Cielo limpido: la CPU è quasi a riposo",
     "Breezy: light work": "Ventilato: lavoro leggero",
     "Cloudy: the CPU is busy": "Nuvoloso: la CPU è occupata",
@@ -93,11 +93,10 @@
     "The water level follows the disk usage of /.": "Il livello dell'acqua segue l'uso del disco di /.",
     "New moon": "Luna nuova", "Waxing crescent": "Luna crescente", "First quarter": "Primo quarto", "Waxing gibbous": "Gibbosa crescente",
     "Full moon": "Luna piena", "Waning gibbous": "Gibbosa calante", "Last quarter": "Ultimo quarto", "Waning crescent": "Luna calante",
-    "The real moon, for your location": "La luna vera, per il tuo luogo", "Illuminated": "Illuminata",
-    "The sun": "Il sole", "Real position for your location": "Posizione vera per il tuo luogo", "Elevation": "Altezza",
+    "The real moon, where the server is": "La luna vera, dove si trova il server", "Illuminated": "Illuminata",
+    "The sun": "Il sole", "Real position where the server is": "Posizione vera dove si trova il server", "Elevation": "Altezza",
     "Sunrise": "Alba", "Sunset": "Tramonto", "CPU data is not available.": "I dati della CPU non sono disponibili.",
     "Sky = CPU": "Cielo = CPU", "Load (1/5/15 min)": "Carico (1/5/15 min)", "Cores": "Core", "Season": "Stagione",
-    "{a} In winter the rain falls as snow.": "{a} D'inverno la pioggia cade come neve.",
     "Winter: scenery from the date, not a metric": "Inverno: paesaggio dalla data, non una metrica",
     "Spring: scenery from the date, not a metric": "Primavera: paesaggio dalla data, non una metrica",
     "Summer: scenery from the date, not a metric": "Estate: paesaggio dalla data, non una metrica",

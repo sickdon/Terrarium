@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from . import __version__, export, garden
+from . import __version__, export, garden, place
 from .store import Store, sample_from
 
 log = logging.getLogger("terrarium.server")
@@ -42,11 +42,11 @@ class Collector:
 
     def __init__(self, source, store: Store | None, tz: tzinfo, location: dict | None = None,
                  every: int = 60, sample_every: int = 300, diary_every: int = 600, name: str | None = None,
-                 lang: str | None = None):
+                 lang: str | None = None, timezone: str | None = None):
         self.source, self.store, self.tz, self.location, self.name = source, store, tz, location, name
-        self.lang = lang
+        self.lang, self.timezone = lang, timezone
         self.every, self.sample_every, self.diary_every = every, sample_every, diary_every
-        self.garden: dict = garden.build({}, location=location, name=name)
+        self.garden: dict = garden.build({}, location=location, name=name, timezone=timezone)
         self._last_sample = 0.0
         self._last_diary = 0.0
         self._stop = threading.Event()
@@ -55,7 +55,8 @@ class Collector:
         now = time.time() if now is None else now
         snap = self.source.snapshot()
         describe = getattr(self.source, "describe", None)
-        g = garden.build(snap, now=now, location=self.location, name=self.name, sources=describe() if describe else None)
+        g = garden.build(snap, now=now, location=self.location, name=self.name, sources=describe() if describe else None,
+                         timezone=self.timezone)
         self.garden = g
         if self.store and g["available"]:
             if now - self._last_sample >= self.sample_every:
@@ -161,6 +162,10 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None, lan
                     return self._json({"error": "garden"}, 404)
                 if path == "/api/greenhouse":
                     return self._json({**greenhouse.overview(), **tag})
+                if path == "/api/place":                  # where a browser time zone is, for a server in UTC
+                    tz_name = (parse_qs(query).get("tz") or [""])[0][:64]
+                    where = place.coordinates(place._valid(tz_name))
+                    return self._json(where) if where else self._json({"error": "place"}, 404)
                 if path == "/api/summary":
                     data = export.summary(greenhouse, gid, lang)
                     return self._json(data) if data else self._json({"error": "garden"}, 404)

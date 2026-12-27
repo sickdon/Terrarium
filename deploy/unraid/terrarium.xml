@@ -22,9 +22,8 @@
   <Config Name="TERRARIUM_PROC" Target="TERRARIUM_PROC" Default="/host/proc" Description="Where the host's /proc is mounted" Type="Variable" Display="advanced" Required="true" Mask="false">/host/proc</Config>
   <Config Name="TERRARIUM_DISK_PATH" Target="TERRARIUM_DISK_PATH" Default="/data" Description="The pond: the disk of the appdata share" Type="Variable" Display="advanced" Required="true" Mask="false">/data</Config>
   <Config Name="DOCKER_URL" Target="DOCKER_URL" Default="" Description="Containers as plants: the address of a read-only docker-socket-proxy, e.g. http://192.168.1.10:2375" Type="Variable" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="TERRARIUM_TZ" Target="TERRARIUM_TZ" Default="Europe/Rome" Description="The diary closes its days at local midnight" Type="Variable" Display="always" Required="false" Mask="false">Europe/Rome</Config>
-  <Config Name="TERRARIUM_LAT" Target="TERRARIUM_LAT" Default="" Description="Latitude, for the real sun, moon and season" Type="Variable" Display="always" Required="false" Mask="false"></Config>
-  <Config Name="TERRARIUM_LON" Target="TERRARIUM_LON" Default="" Description="Longitude" Type="Variable" Display="always" Required="false" Mask="false"></Config>
+  <Config Name="TERRARIUM_LAT" Target="TERRARIUM_LAT" Default="" Description="Optional: exact latitude for the sun and moon (default: the main city of Unraid's time zone)" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+  <Config Name="TERRARIUM_LON" Target="TERRARIUM_LON" Default="" Description="Optional: exact longitude" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
   <Config Name="TERRARIUM_SITES" Target="TERRARIUM_SITES" Default="" Description="Websites to check (butterflies), comma-separated" Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="TERRARIUM_NTFY" Target="TERRARIUM_NTFY" Default="" Description="Notifications to an ntfy topic, e.g. https://ntfy.sh/a-long-random-name" Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="TERRARIUM_NAME" Target="TERRARIUM_NAME" Default="unraid" Description="The garden's name" Type="Variable" Display="advanced" Required="false" Mask="false">unraid</Config>

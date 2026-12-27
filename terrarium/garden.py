@@ -194,9 +194,10 @@ def _host(h: dict | None) -> dict | None:
 
 
 def build(snapshot: dict, now: float | None = None, location: dict | None = None,
-          name: str | None = None, sources: dict | None = None) -> dict:
+          name: str | None = None, sources: dict | None = None, timezone: str | None = None) -> dict:
     """The garden JSON for the browser. Missing parts become None and are simply not drawn.
 
+    ``timezone`` is the machine's IANA zone: the page shows its clock and its season.
     ``name`` is the server's name (shown as the title), ``sources`` says where each part came from,
     e.g. {"host": "local", "containers": "docker"}: the page calls Proxmox plants "guests".
     """
@@ -220,6 +221,7 @@ def build(snapshot: dict, now: float | None = None, location: dict | None = None
         "sites": _sites(snapshot.get("sites")),
         "updates": _updates(snapshot.get("updates"), now),
         "location": location,
+        "timezone": timezone,
         "statuses": STATUSES,
     }
     g["available"] = any(g[k] is not None for k in ("host", "beds", "sites", "updates"))

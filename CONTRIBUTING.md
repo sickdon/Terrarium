@@ -34,6 +34,7 @@ at once) draw every element without a real server.
 | `terrarium/store.py` | SQLite for samples and diary pages |
 | `terrarium/server.py` | The HTTP server (standard library only) and the collector loop |
 | `terrarium/greenhouse.py` | Several gardens: local, remote Terrariums, Proxmox nodes |
+| `terrarium/place.py` | The machine's time zone, and from it where the sun and the moon are |
 | `terrarium/health.py` | What is wrong in a garden, and how much it needs you |
 | `terrarium/alerts.py`, `terrarium/notify.py` | Notifications: when to send, and the channels |
 | `terrarium/export.py` | `/api/summary` and `/metrics` |

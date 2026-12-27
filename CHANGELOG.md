@@ -7,6 +7,22 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-27
+
+### Changed
+
+- **The sky, the clocks and the season are those of the machine.** Terrarium finds its time zone by
+  itself (`TERRARIUM_TZ`, the host's `/etc/localtime` mounted at `TERRARIUM_LOCALTIME` in Docker,
+  `TZ`, `/etc/timezone`), and puts the sun and the moon over the main city of that zone: a server in
+  `Australia/Sydney` gets the sky of Sydney, its summer in December and its local time on the page.
+  `TERRARIUM_LAT`/`TERRARIUM_LON` still win. A machine in UTC has no place of its own: the page then
+  uses the browser's time zone (`/api/place`). The diary closes its days at the machine's midnight.
+- The Compose file and the templates no longer come with Rome in them: they mount the host's
+  `/etc/localtime` instead.
+- **The rain is always rain.** In winter the CPU rain no longer falls as snow, and the weather keeps
+  its usual names: the sky and what falls from it only ever mean the CPU. The snow stays on the
+  ground, as scenery.
+
 ## [1.9.0] - 2026-12-27
 
 ### Added
@@ -210,7 +226,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/sickdon/Terrarium/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/sickdon/Terrarium/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/sickdon/Terrarium/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sickdon/Terrarium/compare/v1.6.0...v1.7.0

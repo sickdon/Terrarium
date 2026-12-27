@@ -158,16 +158,40 @@
     if (d < 1) { const h = Math.max(1, Math.round(d * 24)); return h === 1 ? "1 hour" : `${h} hours`; }
     return `${d.toFixed(d < 10 ? 1 : 0)} days`;
   }
-  const fmtTime = (date) => date ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
+  // Clocks show the machine's local time (its time zone comes with the garden). A machine in UTC has no
+  // place of its own: then the browser's time zone is used, for the clocks and for the sky.
+  let TZ;
+  const inTz = (o) => (TZ ? Object.assign({ timeZone: TZ }, o) : o);
+  const fmtTime = (date) => date ? date.toLocaleTimeString([], inTz({ hour: "2-digit", minute: "2-digit" })) : "—";
+  const dayKey = (d) => d.toLocaleDateString("en-CA", inTz({ year: "numeric", month: "2-digit", day: "2-digit" }));
   function fmtWhen(sec) {                       // "14:05", "yesterday 14:05", "Tue 14:05"
-    const d = new Date(sec * 1000), today = new Date();
-    const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
-    return (days === 0 ? "" : days === 1 ? "yesterday " : d.toLocaleDateString([], { weekday: "short" }) + " ") + fmtTime(d);
+    const d = new Date(sec * 1000);
+    const days = Math.round((Date.parse(dayKey(new Date())) - Date.parse(dayKey(d))) / 86400000);
+    return (days === 0 ? "" : days === 1 ? "yesterday " : d.toLocaleDateString([], inTz({ weekday: "short" })) + " ") + fmtTime(d);
   }
 
   // ================================================================== sun and moon
   const RAD = Math.PI / 180;
   let LAT = 45, LON = -new Date().getTimezoneOffset() / 4;     // rough guess until the server says
+  function validTz(z) {
+    try { if (z) { new Date().toLocaleTimeString([], { timeZone: z }); return z; } } catch (e) { /* unknown here */ }
+    return undefined;
+  }
+  // a machine in UTC: the place of the browser's time zone, asked to the server once (it has the tz table)
+  let placeAsked = false;
+  async function findPlace() {
+    if (placeAsked) return;
+    placeAsked = true;
+    let tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return; }
+    if (!tz) return;
+    try {
+      const url = (root.dataset.placeUrl || "/api/place") + "?tz=" + encodeURIComponent(tz);
+      const r = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json", ...AUTH } });
+      const p = r.ok ? await r.json() : null;
+      if (p && typeof p.lat === "number") { LAT = p.lat; LON = p.lon; redrawLayers(); if (G) { renderHud(); renderCaption(); } }
+    } catch (e) { /* the rough guess stays */ }
+  }
   function astro(ms) {
     const d = ms / 86400000 - 10957.5;
     const g = (357.529 + 0.98560028 * d) * RAD;
@@ -186,13 +210,9 @@
     return { sun: { ha, el: elev(ha) }, moon: { ha: mha, el: elev(mha), phase } };
   }
   // the name of the weather follows the real sun: "sunny" only while the sun is up
-  function skyLook(wx, el, ms) {
+  function skyLook(wx, el) {
     const phase = el > 6 ? "day" : (el > -6 ? "twilight" : "night");
     const cap = (t) => t[0].toUpperCase() + t.slice(1);
-    if (season(ms || nowMs()) === "winter") {                 // in winter the rain falls as snow
-      if (wx === "rainy") return { name: "snowy", label: "Snow", icon: "🌨" };
-      if (wx === "stormy") return { name: "snowstorm", label: "Snowstorm", icon: "🌨" };
-    }
     if (wx === "sunny") {
       const name = phase === "day" ? "sunny" : (phase === "twilight" ? "clear sky" : "clear night");
       return { name, label: cap(name), icon: { day: "☀", twilight: "🌇", night: "🌙" }[phase] };
@@ -202,8 +222,8 @@
     return { name: wx, label: wx === "unknown" ? "No data" : cap(wx), icon };
   }
   const skyPos = (ha, el) => ({ x: W / 2 + ha / 100 * 220, y: HORIZON - 6 - el / 70 * 150 });
-  function sunTimes() {
-    const now = new Date(), start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  function sunTimes() {                          // the sunrise and the sunset nearest to now, wherever the garden is
+    const start = Date.now() - 12 * 3600000;
     let rise = null, set = null, prev = astro(start).sun.el;
     for (let m = 5; m <= 1440; m += 5) {
       const e = astro(start + m * 60000).sun.el;
@@ -219,7 +239,8 @@
   function season(ms) {
     if (SEASONS.includes(OPT.season)) return OPT.season;
     if (Math.abs(LAT) < 23.5) return "summer";
-    const i = Math.floor(((new Date(ms).getMonth() + 1) % 12) / 3);          // Dec-Feb 0, Mar-May 1...
+    const month = Number(new Date(ms).toLocaleDateString("en-US", inTz({ month: "numeric" }))) - 1;   // the machine's date
+    const i = Math.floor(((month + 1) % 12) / 3);                            // Dec-Feb 0, Mar-May 1...
     return SEASONS[LAT >= 0 ? i : (i + 2) % 4];
   }
   function moonName(p) {
@@ -1018,17 +1039,6 @@
   function drawRain(t, wind) {
     const n = G && G.weather === "stormy" ? 220 : (G && G.weather === "rainy" ? 130 : 0);
     if (!n) return;
-    if (season(nowMs()) === "winter") {                          // the same CPU, as snow: slower, drifting
-      const r = prng(78);
-      for (let i = 0; i < n; i++) {
-        const v = 14 + r() * 22, x0 = r() * (W + 40), big = r() > .7, ph = r() * 6;
-        const y = reduced ? r() * H : (r() * H + t * v) % H;
-        const x = ((x0 + Math.sin(t * .8 + ph) * 6 + y * wind * .4) % (W + 40) + W + 40) % (W + 40) - 20;
-        ctx.fillStyle = big ? "rgba(255,255,255,.92)" : "rgba(235,242,250,.8)";
-        ctx.fillRect(Math.round(x), Math.round(y), big ? 2 : 1, big ? 2 : 1);
-      }
-      return;
-    }
     const r = prng(77), slant = .15 + wind * .45;
     ctx.fillStyle = "rgba(200,220,255,.55)";
     for (let i = 0; i < n; i++) {
@@ -1212,16 +1222,16 @@
       case "sky": case "sun": case "moon": {
         if (h.kind === "moon") {
           const f = a.moon.phase, lit = Math.round((1 - Math.cos(2 * Math.PI * f)) / 2 * 100);
-          return { title: moonName(f), sub: "The real moon, for your location", rows: [["Illuminated", lit + "%"]] };
+          return { title: moonName(f), sub: "The real moon, where the server is", rows: [["Illuminated", lit + "%"]] };
         }
         if (h.kind === "sun") {
           const s = sunTimes();
-          return { title: "The sun", sub: "Real position for your location", rows: [["Elevation", `${Math.round(a.sun.el)}°`], ["Sunrise", fmtTime(s.rise)], ["Sunset", fmtTime(s.set)]] };
+          return { title: "The sun", sub: "Real position where the server is", rows: [["Elevation", `${Math.round(a.sun.el)}°`], ["Sunrise", fmtTime(s.rise)], ["Sunset", fmtTime(s.set)]] };
         }
         if (!host) return { title: "Sky", note: "CPU data is not available." };
         const ssn = season(nowMs());
         return { title: "Sky = CPU", pill: [skyLook(G.weather, a.sun.el).name, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"],
-          note: G.weather_text + (ssn === "winter" && (G.weather === "rainy" || G.weather === "stormy") ? " In winter the rain falls as snow." : ""),
+          note: G.weather_text,
           rows: [["CPU", fmtPct(host.cpu)], ["Load (1/5/15 min)", [host.load1, host.load5, host.load15].map((v) => v == null ? "—" : v.toFixed(2)).join(" / ")], ["Cores", String(host.cores)],
             ["Season", `${ssn[0].toUpperCase() + ssn.slice(1)}: scenery from the date, not a metric`]] };
       }
@@ -1411,7 +1421,8 @@
       if (!r.ok) throw new Error(String(r.status));
       LIVE = G = await r.json();
       if (I18N && LIVE.lang) setLang(I18N.pick(LIVE.lang));
-      if (G.location && typeof G.location.lat === "number") { LAT = G.location.lat; LON = G.location.lon; }
+      if (G.location && typeof G.location.lat === "number") { LAT = G.location.lat; LON = G.location.lon; TZ = validTz(G.timezone); }
+      else { TZ = undefined; if (!placeAsked) { await findPlace(); } }
       layout();
       if (TL && TL.idx != null) showFrame(TL.idx);
       renderHud(); renderCaption(); renderTitle(); dim();

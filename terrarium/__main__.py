@@ -10,7 +10,7 @@ import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import __version__, alerts, i18n, notify, sources
+from . import __version__, alerts, i18n, notify, place, sources
 from .greenhouse import Greenhouse, LocalGarden, ProxmoxCluster, RemoteGarden, parse_gardens, slug
 from .server import Collector, serve
 from .sources.docker import Docker
@@ -21,11 +21,12 @@ DEMOS = ["calm", "busy", "storm", "trouble", "proxmox", "greenhouse"]
 OFF = ("0", "off", "false", "no")
 
 
-def _location(env) -> dict | None:
+def _location(env, zone: str | None) -> dict | None:
+    """TERRARIUM_LAT/LON, or the main city of the machine's time zone, or None (the browser guesses)."""
     try:
         return {"lat": float(env["TERRARIUM_LAT"]), "lon": float(env["TERRARIUM_LON"])}
     except (KeyError, ValueError):
-        return None
+        return place.coordinates(zone)
 
 
 def _local_name(env, src) -> str:
@@ -44,9 +45,11 @@ def build_greenhouse(env, demo: str | None, data: str | None, tz, location) -> G
     taken: set[str] = set()
     lang = i18n.pick(env)
 
+    zone = getattr(tz, "key", None)
+
     def collector(src, name: str, db: str):
         store = Store(os.path.join(data, db)) if data else None
-        return Collector(src, store, tz, location, name=name, lang=lang), store
+        return Collector(src, store, tz, location, name=name, lang=lang, timezone=zone), store
 
     if demo == "greenhouse":
         gardens = []
@@ -127,9 +130,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.test_notify:
         return test_notify(env, log)
-    tz = ZoneInfo(env["TERRARIUM_TZ"]) if env.get("TERRARIUM_TZ") else datetime.now().astimezone().tzinfo
+    zone = place.zone(env)
+    tz = ZoneInfo(zone) if zone else datetime.now().astimezone().tzinfo
+    location = _location(env, zone)
+    log.info("time zone %s, sun and moon %s", zone or "unknown",
+             f"at {location['lat']}, {location['lon']}" if location else "from the time zone of the browser")
     try:
-        house = build_greenhouse(env, a.demo, None if a.no_diary else a.data, tz, _location(env))
+        house = build_greenhouse(env, a.demo, None if a.no_diary else a.data, tz, location)
     except ValueError as e:
         log.error("%s", e)
         return 2

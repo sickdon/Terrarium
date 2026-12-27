@@ -13,9 +13,10 @@ services:
       TERRARIUM_UPDATES_FILE: /host/update-notifier/updates-available   # Ubuntu: weeds and thistles
       TERRARIUM_BOOT_DIR: /host/boot      # a newer kernel than the running one = the reboot sign
       DOCKER_URL: http://docker-proxy:2375
-      TERRARIUM_TZ: Europe/Rome          # the diary closes its days at local midnight
-      TERRARIUM_LAT: "41.9"              # sun and moon positions (optional)
-      TERRARIUM_LON: "12.5"
+      TERRARIUM_LOCALTIME: /host/localtime   # the host's time zone: its clock, its sky, its season
+      # TERRARIUM_TZ: Australia/Sydney    # only if the host is in UTC and you want another one
+      # TERRARIUM_LAT: "-33.87"           # exact sun and moon (default: the main city of the time zone)
+      # TERRARIUM_LON: "151.21"
       # TERRARIUM_SITES: https://example.org,https://shop.example.org
       # TERRARIUM_PARKED: staging-web-1   # containers you stopped on purpose
       # TERRARIUM_NAME: web-1             # default: the Docker host's name
@@ -43,6 +44,7 @@ services:
       # and publish the port as "8080:8080" (on a LAN or a VPN such as Tailscale or WireGuard)
       # TERRARIUM_TOKEN: change-me
     volumes:
+      - /etc/localtime:/host/localtime:ro # the host's time zone
       - /proc:/host/proc:ro               # CPU, memory, load and uptime of the host (never mount / or /run:
       - terrarium-data:/data              # the Docker socket lives under /run)
       # Optional, read-only. Ubuntu only (remove it elsewhere): the update summary of the login banner
