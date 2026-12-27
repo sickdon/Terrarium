@@ -7,6 +7,24 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+### Added
+
+- **Notifications.** Terrarium tells you when a container stops or turns unhealthy, a website goes
+  down, an https certificate is about to expire, the disk fills up, memory runs out, a CPU storm
+  lasts, security updates or a reboot are waiting, or a server of the greenhouse stops answering;
+  and again when it is fine. To ntfy, Telegram, a webhook (Slack, Discord, Mattermost, Gotify, Home
+  Assistant) or e-mail. A problem is sent once it lasts, changes of the same minute arrive as one
+  message, and a restart does not repeat what you already know. `terrarium --test-notify` checks the
+  channels.
+- **Certificates.** For every https site the certificate is read every few hours: the hover card says
+  when it expires, the butterfly gets autumn-coloured wings within 14 days, the HUD and the greenhouse
+  count it. With Prometheus, `probe_ssl_earliest_cert_expiry` from the blackbox exporter.
+- **`/api/summary`**: one small JSON for a status light (Home Assistant, Homepage, scripts), with the
+  reasons in words.
+- **`/metrics`**: every number of every garden in the Prometheus format.
+
 ## [1.5.0] - 2026-12-26
 
 ### Added
@@ -139,7 +157,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/sickdon/Terrarium/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/sickdon/Terrarium/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/sickdon/Terrarium/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/sickdon/Terrarium/compare/v1.3.0...v1.3.1

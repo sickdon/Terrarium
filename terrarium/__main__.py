@@ -10,7 +10,7 @@ import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import __version__, sources
+from . import __version__, alerts, notify, sources
 from .greenhouse import Greenhouse, LocalGarden, ProxmoxCluster, RemoteGarden, parse_gardens, slug
 from .server import Collector, serve
 from .sources.docker import Docker
@@ -83,6 +83,29 @@ def build_greenhouse(env, demo: str | None, data: str | None, tz, location) -> G
     return Greenhouse(gardens, clusters)
 
 
+def test_notify(env, log) -> int:
+    """terrarium --test-notify: one message to every channel, and a line per channel on the terminal."""
+    try:
+        channels = notify.from_env(env)
+    except ValueError as e:
+        log.error("%s", e)
+        return 2
+    if not channels:
+        print("No notification channel is configured: set TERRARIUM_NTFY, TERRARIUM_TELEGRAM_TOKEN and "
+              "TERRARIUM_TELEGRAM_CHAT, TERRARIUM_WEBHOOK or TERRARIUM_SMTP (see the README).")
+        return 2
+    name = env.get("TERRARIUM_NAME") or socket.gethostname()
+    url = env.get("TERRARIUM_URL", "").rstrip("/") or None
+    m = {"title": f"🌱 {name}: Terrarium can reach you", "severity": "info", "url": url and url + "/",
+         "text": "This is a test message. From now on the garden tells you here when something goes wrong, "
+                 "and when it is fine again.", "events": []}
+    failed = 0
+    for kind, err in notify.deliver(channels, m):
+        print(f"{kind:9} {'sent' if err is None else 'FAILED: ' + err}")
+        failed += err is not None
+    return 1 if failed else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     env = os.environ
     p = argparse.ArgumentParser(prog="terrarium", description="Your server, drawn as a living garden.")
@@ -92,11 +115,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--demo", choices=DEMOS, default=env.get("TERRARIUM_DEMO") or None,
                    help="draw a made-up server (or a whole greenhouse) instead of a real one")
     p.add_argument("--no-diary", action="store_true", help="do not store samples or write the diary")
+    p.add_argument("--test-notify", action="store_true",
+                   help="send a test message to every notification channel configured, then exit")
     p.add_argument("--version", action="version", version=f"terrarium {__version__}")
     a = p.parse_args(argv)
     logging.basicConfig(level=env.get("TERRARIUM_LOG", "INFO"), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     log = logging.getLogger("terrarium")
 
+    if a.test_notify:
+        return test_notify(env, log)
     tz = ZoneInfo(env["TERRARIUM_TZ"]) if env.get("TERRARIUM_TZ") else datetime.now().astimezone().tzinfo
     try:
         house = build_greenhouse(env, a.demo, None if a.no_diary else a.data, tz, _location(env))
@@ -110,6 +137,15 @@ def main(argv: list[str] | None = None) -> int:
                   "TERRARIUM_LOCAL is off and no TERRARIUM_GARDENS or PROXMOX_URL is set")
         house.stop()
         return 2
+    try:
+        watcher = alerts.from_env(env, house, None if a.no_diary else a.data)
+    except ValueError as e:
+        log.error("%s", e)
+        house.stop()
+        return 2
+    if watcher:
+        watcher.start()
+        log.info("notifications: %s", ", ".join(c.kind for c in watcher.channels))
     token = env.get("TERRARIUM_TOKEN", "")
     hosts = {h.strip().lower() for h in env.get("TERRARIUM_HOSTS", "").split(",") if h.strip()} or None
     httpd = serve(house, a.host, a.port, token, hosts)
@@ -120,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         pass
     finally:
+        if watcher:
+            watcher.stop()
         house.stop()
         httpd.server_close()
     return 0

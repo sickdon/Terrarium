@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from . import __version__, garden
+from . import __version__, export, garden
 from .store import Store, sample_from
 
 log = logging.getLogger("terrarium.server")
@@ -83,7 +83,8 @@ GARDEN_ID = re.compile(r"^[a-z0-9-]{1,48}$")
 
 def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
     """Routes:  /  (the greenhouse, or the only garden)  /g/<id>  /api/greenhouse  /api/garden?g=<id>
-    /api/diary?g=<id>  /healthz  and the static files. With a token, /api/* needs  Authorization: Bearer.
+    /api/diary?g=<id>  /api/summary[?g=<id>]  /metrics  /healthz  and the static files.
+    With a token, /api/* and /metrics need  Authorization: Bearer.
     With ``hosts`` (TERRARIUM_HOSTS), any other Host header is refused: no DNS rebinding."""
     page = (WEB / "index.html").read_text()
     house = (WEB / "greenhouse.html").read_text()
@@ -138,6 +139,10 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
             if path != "/healthz" and not self._host_ok():
                 return self._send(421, b"unknown host: add it to TERRARIUM_HOSTS\n", "text/plain; charset=utf-8")
             gid = (parse_qs(query).get("g") or [None])[0]
+            if path == "/metrics":
+                if not self._authorized():
+                    return self._send(401, b"this Terrarium needs a token\n", "text/plain; charset=utf-8")
+                return self._send(200, export.metrics(greenhouse).encode(), "text/plain; version=0.0.4; charset=utf-8")
             if path.startswith("/api/"):
                 if not self._authorized():
                     return self._json({"error": "token", "message": "this Terrarium needs a token"}, 401)
@@ -145,6 +150,9 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
                     return self._json({"error": "garden"}, 404)
                 if path == "/api/greenhouse":
                     return self._json(greenhouse.overview())
+                if path == "/api/summary":
+                    data = export.summary(greenhouse, gid)
+                    return self._json(data) if data else self._json({"error": "garden"}, 404)
                 entry = greenhouse.find(gid)
                 if entry is None:
                     return self._json({"error": "garden"}, 404)

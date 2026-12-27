@@ -92,6 +92,7 @@ def test_prometheus_source():
                                          r(1, name="shop-web-1")],
         "probe_success": [r(1, instance="https://a.test"), r(0, instance="https://b.test")],
         "probe_duration_seconds": [r(0.2, instance="https://a.test")],
+        "probe_ssl_earliest_cert_expiry": [r(4_000_000_000, instance="https://a.test")],
         "sum(apt_upgrades_pending)": [r(12)], "Ss]ecurity": [r(2)], "node_reboot_required": [r(1)],
     })
     h = p.host()
@@ -99,7 +100,9 @@ def test_prometheus_source():
     assert all('instance="web1"' in q for q in p._http_get.seen if q.startswith(("node_", "100", "count", "sum(rate")))
     c = p.containers()
     assert len(c) == 1 and c[0]["project"] == "shop" and c[0]["health"] is None
-    assert p.sites() == [{"url": "https://a.test", "up": True, "latency_s": 0.2}, {"url": "https://b.test", "up": False, "latency_s": None}]
+    a, b = p.sites()
+    assert (a["url"], a["up"], a["latency_s"], a["cert_expires"]) == ("https://a.test", True, 0.2, 4_000_000_000) and a["cert_days"] > 0
+    assert b == {"url": "https://b.test", "up": False, "latency_s": None}
     assert p.updates() == {"pending": 12, "security": 2, "reboot_required": True, "reboot_since": None}
 
 
@@ -222,3 +225,38 @@ def test_local_reboot_file_with_packages(tmp_path):
                 apt_check="/nonexistent", updates_file=str(tmp_path / "none"), boot_dir=str(tmp_path / "noboot"))
     u = src.updates()
     assert u["reboot_required"] and u["reboot_reason"] == "waiting: a new kernel, dbus, libc6" and u["pending"] == 0
+
+
+def test_certificate_days_and_errors():
+    import ssl
+    from pathlib import Path
+
+    from terrarium.sources.probes import certificate
+    fix = Path(__file__).parent / "fixtures"
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
+    srv.handle_error = lambda *a: None
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(fix / "test-only-cert.pem", fix / "test-only-key.pem")
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"https://127.0.0.1:{srv.server_address[1]}/"
+    try:
+        bad = certificate(url, timeout=3)                              # self-signed: not valid for a browser either
+        assert "self-signed" in bad["cert_error"] or "self signed" in bad["cert_error"]
+        trust = ssl.create_default_context(cafile=str(fix / "test-only-cert.pem"))
+        trust.check_hostname = False
+        good = certificate(url, timeout=3, context=trust, now=0)
+        assert good["cert_expires"] > 4_900_000_000 and good["cert_days"] > 50_000          # it expires in 2126
+        assert certificate("https://127.0.0.1:9/", timeout=1) == {}                       # down is not a certificate problem
+    finally:
+        srv.shutdown()
+
+
+def test_garden_flags_certificates():
+    from terrarium import garden
+    g = garden.build({"sites": [{"url": "https://a.test", "up": True, "cert_days": 13.9, "cert_expires": 1},
+                                {"url": "https://b.test", "up": True, "cert_days": 40.2, "cert_expires": 2},
+                                {"url": "https://c.test", "up": False, "cert_error": "certificate has expired"}]})
+    a, b, c = g["sites"]["list"]
+    assert (a["cert_days"], a["cert_warn"], b["cert_warn"], c["cert_warn"]) == (13, True, False, True)
+    assert g["sites"]["cert_warn"] == 2 and "cert_days" not in c

@@ -65,6 +65,8 @@
     if (wilted) { score += 100 * wilted; why.push(`${wilted} stopped unexpectedly`); }
     if (sick) { score += 80 * sick; why.push(`${sick} unhealthy`); }
     if (down) { score += 90 * down; why.push(`${down} site${down === 1 ? "" : "s"} down`); }
+    const certs = (g.sites && g.sites.cert_warn) || 0;
+    if (certs) { score += 15 * certs; why.push(`${certs} certificate${certs === 1 ? "" : "s"} expiring`); }
     if (h.disk >= 90) { score += 60; why.push(`disk ${fmtPct(h.disk)}`); } else if (h.disk >= 80) { score += 20; why.push(`disk ${fmtPct(h.disk)}`); }
     if (h.ram >= 90) { score += 30; why.push(`memory ${fmtPct(h.ram)}`); }
     if (g.weather === "stormy") { score += 30; why.push("CPU storm"); }

@@ -122,3 +122,33 @@ def test_host_allowlist_blocks_dns_rebinding():
 def test_idle_clients_are_dropped():
     from terrarium.server import make_handler
     assert make_handler(Greenhouse([local("web", "calm")])).timeout == 30
+
+
+def test_summary_and_metrics(tmp_path):
+    httpd, base = start(Greenhouse([local("web", "calm"), local("shop", "trouble")]), token="s3cret")
+    auth = {"Authorization": "Bearer s3cret"}
+    try:
+        assert get(base + "/api/summary")[0] == 401 and get(base + "/metrics")[0] == 401
+        s = json.loads(get(base + "/api/summary", headers=auth)[2])
+        assert s["status"] == "bad" and s["need_you"] == 1 and s["gardens_total"] == 2
+        assert [g["id"] for g in s["gardens"]] == ["shop", "web"]                      # the one that needs you first
+        assert s["headline"].startswith("shop: 1 stopped unexpectedly, 1 unhealthy")
+        one = json.loads(get(base + "/api/summary?g=web", headers=auth)[2])
+        assert one["gardens_total"] == 1 and one["status"] in ("ok", "warn")
+        assert get(base + "/api/summary?g=nope", headers=auth)[0] == 404
+        status, headers, body = get(base + "/metrics", headers=auth)
+        text = body.decode()
+        assert status == 200 and headers["Content-Type"].startswith("text/plain; version=0.0.4")
+        assert 'terrarium_garden_up{garden="shop"} 1' in text
+        assert 'terrarium_plant_status{garden="shop",bed="blog",plant="blog-db-1",status="wilted"} 1' in text
+        assert 'terrarium_site_up{garden="shop",url="https://blog.example.org"} 0' in text
+        assert 'terrarium_site_cert_days{garden="shop",url="https://status.example.org"} 8' in text
+        assert 'terrarium_garden_status{garden="shop",status="bad"} 1' in text
+        assert text.count("# TYPE terrarium_cpu_percent gauge") == 1
+    finally:
+        httpd.shutdown()
+
+
+def test_metrics_escape_labels():
+    from terrarium.export import _esc
+    assert _esc('a"b\\c\nd') == 'a\\"b\\\\c\\nd'

@@ -20,6 +20,15 @@ services:
       # TERRARIUM_PARKED: staging-web-1   # containers you stopped on purpose
       # TERRARIUM_NAME: web-1             # default: the Docker host's name
 
+      # --- Notifications (test them with: docker compose exec terrarium python -m terrarium --test-notify)
+      # TERRARIUM_NTFY: https://ntfy.sh/a-long-random-topic-name
+      # TERRARIUM_TELEGRAM_TOKEN: "123456:ABC..."    # a bot from @BotFather
+      # TERRARIUM_TELEGRAM_CHAT: "123456789"
+      # TERRARIUM_WEBHOOK: https://hooks.slack.com/services/...
+      # TERRARIUM_SMTP: smtps://user:password@smtp.example.com
+      # TERRARIUM_MAIL_TO: me@example.com
+      # TERRARIUM_URL: https://garden.example.com     # a link in every message
+
       # --- Greenhouse: show your other servers here too (each one runs this same file)
       # TERRARIUM_GARDENS: nas=http://192.168.1.20:8080,web-2=https://web-2.example.com/terrarium
       # TERRARIUM_GARDENS_TOKEN: change-me          # the TERRARIUM_TOKEN of those servers

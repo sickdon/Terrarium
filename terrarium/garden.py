@@ -26,7 +26,9 @@ A *snapshot* is a plain dict produced by a source (see ``terrarium.sources``)::
          "status": "Up 3 days",       # optional, free text
         },
       ],
-      "sites": [{"url": "https://example.org", "up": True, "latency_s": 0.12}],   # or None
+      "sites": [{"url": "https://example.org", "up": True, "latency_s": 0.12,    # or None
+                 "cert_days": 61.5, "cert_expires": 1772000000}],          # https only, optional
+                 # or "cert_error": "certificate has expired"
       "updates": {"pending": 12, "security": 1, "reboot_required": True,
                   "reboot_since": 1766000000,                                # or None
                   "reboot_reason": "kernel 6.8.0-155 is installed, …"},      # optional
@@ -45,6 +47,7 @@ MAX_PLANTS = 200            # beyond this the HUD says how many are not drawn
 MAX_WEEDS = 30
 UPDATES_PER_WEED = 4
 REBOOT_MEMORY_DAYS = 29      # past this, "more than N days" (most metric stores keep ~30 days)
+CERT_WARN_DAYS = 14          # an https certificate that expires sooner than this is a warning
 
 STATUSES = {
     "blooming": "Healthy: the healthcheck passes",
@@ -160,13 +163,24 @@ def _updates(u: dict | None, now: float) -> dict | None:
     }
 
 
+def _site(x: dict) -> dict:
+    out = {"url": str(x.get("url", ""))[:200], "up": bool(x.get("up")),
+           "latency_ms": round(x["latency_s"] * 1000) if isinstance(x.get("latency_s"), (int, float)) else None}
+    if isinstance(x.get("cert_days"), (int, float)):
+        out["cert_days"] = int(x["cert_days"] // 1)
+        out["cert_expires"] = int(x["cert_expires"]) if isinstance(x.get("cert_expires"), (int, float)) else None
+    if x.get("cert_error"):
+        out["cert_error"] = str(x["cert_error"])[:80]
+    out["cert_warn"] = bool(out.get("cert_error")) or ("cert_days" in out and out["cert_days"] < CERT_WARN_DAYS)
+    return out
+
+
 def _sites(s: list[dict] | None) -> dict | None:
     if s is None:
         return None
-    lst = [{"url": x.get("url", ""), "up": bool(x.get("up")),
-            "latency_ms": round(x["latency_s"] * 1000) if isinstance(x.get("latency_s"), (int, float)) else None}
-           for x in s][:12]
-    return {"up": sum(1 for x in lst if x["up"]), "total": len(lst), "list": lst}
+    lst = [_site(x) for x in s][:12]
+    return {"up": sum(1 for x in lst if x["up"]), "total": len(lst), "list": lst,
+            "cert_warn": sum(1 for x in lst if x["cert_warn"])}
 
 
 def _host(h: dict | None) -> dict | None:

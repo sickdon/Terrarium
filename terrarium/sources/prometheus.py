@@ -3,7 +3,7 @@
 Expected exporters, all optional except node_exporter:
   host       node_exporter
   containers cAdvisor (running containers only, no healthchecks: use the Docker source for those)
-  sites      blackbox_exporter (probe_success, probe_duration_seconds)
+  sites      blackbox_exporter (probe_success, probe_duration_seconds, probe_ssl_earliest_cert_expiry)
   updates    the apt textfile collector of node-exporter-textfile-collector-scripts
              (apt_upgrades_pending, node_reboot_required)
 ``selector`` narrows every node_exporter query to one machine, e.g. 'instance="web1:9100"'.
@@ -108,8 +108,18 @@ class Prometheus:
             return None
         if not up:
             return None
-        return [{"url": x["metric"].get("instance", ""), "up": x["value"] >= 1,
-                 "latency_s": dur.get(x["metric"].get("instance", ""))} for x in up]
+        try:
+            expiry = {x["metric"].get("instance", ""): x["value"] for x in self.query("probe_ssl_earliest_cert_expiry")}
+        except Unavailable:
+            expiry = {}
+        out = []
+        for x in up:
+            url = x["metric"].get("instance", "")
+            site = {"url": url, "up": x["value"] >= 1, "latency_s": dur.get(url)}
+            if url in expiry:
+                site.update(cert_days=round((expiry[url] - time.time()) / 86400, 1), cert_expires=int(expiry[url]))
+            out.append(site)
+        return out
 
     def updates(self) -> dict | None:
         try:

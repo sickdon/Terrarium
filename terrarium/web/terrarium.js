@@ -191,6 +191,7 @@
     ["#e0b3ff", "#c77dff", "#8a4fc4"], ["#a3e7ff", "#4cc9f0", "#1f8fb8"], ["#ffb3d1", "#ff70a6", "#c43f78"],
     ["#ffffff", "#ecebe4", "#b9b6a8"], ["#ff9e7a", "#ff6b35", "#c2421a"]];
   const SICK = "#a59f8a";
+  const AUTUMN = ["#f3d36b", "#c9822a", "#7a4316"];      // a butterfly whose certificate expires soon
 
   // ================================================================== layout
   function layout() {
@@ -885,12 +886,13 @@
         const on = Math.sin(tt * 2.1 + ph * 3) > -.3 || reduced;
         if (on) {
           const X = Math.round(x), Y = Math.round(y);
-          ctx.fillStyle = "rgba(210,255,110,.12)"; ctx.fillRect(X - 5, Y - 3, 11, 7); ctx.fillRect(X - 3, Y - 5, 7, 11);
-          ctx.fillStyle = "rgba(220,255,130,.3)"; ctx.fillRect(X - 2, Y - 2, 5, 5);
-          ctx.fillStyle = "#f6ffb0"; ctx.fillRect(X - 1, Y - 1, 2, 2);
+          const amber = site.cert_warn;                    // an amber firefly: its certificate expires soon
+          ctx.fillStyle = amber ? "rgba(255,170,60,.14)" : "rgba(210,255,110,.12)"; ctx.fillRect(X - 5, Y - 3, 11, 7); ctx.fillRect(X - 3, Y - 5, 7, 11);
+          ctx.fillStyle = amber ? "rgba(255,180,80,.35)" : "rgba(220,255,130,.3)"; ctx.fillRect(X - 2, Y - 2, 5, 5);
+          ctx.fillStyle = amber ? "#ffd08a" : "#f6ffb0"; ctx.fillRect(X - 1, Y - 1, 2, 2);
         }
       } else {
-        const pal = PETALS[(i * 3 + 1) % PETALS.length], open = reduced || Math.sin(t * 16 + i) > 0;
+        const pal = site.cert_warn ? AUTUMN : PETALS[(i * 3 + 1) % PETALS.length], open = reduced || Math.sin(t * 16 + i) > 0;
         px(ctx, x, y - 1, "#2b2b2b", 1, 4);
         if (open) {
           px(ctx, x - 3, y - 2, pal[1], 3, 2); px(ctx, x + 1, y - 2, pal[1], 3, 2);
@@ -1101,9 +1103,16 @@
           ...(host.swap != null ? [["Swap", fmtPct(host.swap)]] : []), ["Network", fmtRate(host.net_bps)], ...(host.uptime_s ? [["Uptime", fmtDays(host.uptime_s / 86400)]] : [])],
         note: "Network = the windsock and the wind lines. Memory = mist behind the planters, from 75% used, thicker towards 100%." };
       case "site": {
-        const s = h.site;
-        return { title: s.url.replace(/^https?:\/\//, "").replace(/\/$/, ""), sub: "Website check", pill: s.up ? ["Up", "ok"] : ["Down", "bad"],
-          rows: s.latency_ms != null ? [["Response time", `${s.latency_ms} ms`]] : [], note: s.up ? "A butterfly by day, a firefly by night." : "A grey butterfly on the path: the site does not answer." };
+        const s = h.site, rows = s.latency_ms != null ? [["Response time", `${s.latency_ms} ms`]] : [];
+        if (s.cert_error) rows.push(["Certificate", `not valid: ${s.cert_error}`]);
+        else if (s.cert_days != null) {
+          const on = s.cert_expires ? ` (${new Date(s.cert_expires * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })})` : "";
+          rows.push(["Certificate", (s.cert_days < 0 ? "expired" : `expires in ${s.cert_days} day${s.cert_days === 1 ? "" : "s"}`) + on]);
+        }
+        const note = !s.up ? "A grey butterfly on the path: the site does not answer."
+          : (s.cert_warn ? "Autumn-coloured wings (an amber firefly at night): its certificate expires soon, or is not valid. Renew it." : "A butterfly by day, a firefly by night.");
+        return { title: s.url.replace(/^https?:\/\//, "").replace(/\/$/, ""), sub: "Website check",
+          pill: !s.up ? ["Down", "bad"] : (s.cert_warn ? ["Certificate", "warn"] : ["Up", "ok"]), rows, note };
       }
       case "weed":
         return { title: h.thistle ? "Thistle = security update" : "Weed = pending updates", pill: [`${u.pending} pending`, u.security ? "warn" : "info"],
@@ -1202,7 +1211,8 @@
     }
     if (G.sites) {
       const s = G.sites;
-      hud.append(tile("Sites", `${s.up}/${s.total} up`, s.total - s.up ? `${s.total - s.up} down` : "all answering", s.total ? s.up / s.total * 100 : null, s.up < s.total ? "bad" : "ok", "butterflies"));
+      const sub = s.total - s.up ? `${s.total - s.up} down` : (s.cert_warn ? `${s.cert_warn} certificate${s.cert_warn === 1 ? "" : "s"} expiring` : "all answering");
+      hud.append(tile("Sites", `${s.up}/${s.total} up`, sub, s.total ? s.up / s.total * 100 : null, s.up < s.total ? "bad" : (s.cert_warn ? "warn" : "ok"), "butterflies"));
     }
     const plantsAll = (G.beds || []).flatMap((b) => b.plants);
     if (G.beds) {

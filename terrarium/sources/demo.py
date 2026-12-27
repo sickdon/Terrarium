@@ -73,6 +73,8 @@ class Demo:
             containers.append({"name": "eager_turing", "project": "", "running": True})
         sites = [{"url": u, "up": not (trouble and "blog" in u), "latency_s": 0.08 + 0.05 * i + 0.02 * jitter}
                  for i, u in enumerate(SITES)]
+        for site, days in zip(sites, (62, 41, 9 if self.scenario in ("busy", "trouble") else 75)):
+            site.update(cert_days=days - (now - self.started) / 86400, cert_expires=int(self.started + days * 86400))
         return {
             "host": {"cpu": cpu, "ram": ram, "ram_used": total_ram * ram / 100, "ram_total": total_ram, "swap": 3.0,
                      "disk": disk, "disk_free": total_disk * (1 - disk / 100), "disk_total": total_disk,

@@ -34,6 +34,9 @@ at once) draw every element without a real server.
 | `terrarium/store.py` | SQLite for samples and diary pages |
 | `terrarium/server.py` | The HTTP server (standard library only) and the collector loop |
 | `terrarium/greenhouse.py` | Several gardens: local, remote Terrariums, Proxmox nodes |
+| `terrarium/health.py` | What is wrong in a garden, and how much it needs you |
+| `terrarium/alerts.py`, `terrarium/notify.py` | Notifications: when to send, and the channels |
+| `terrarium/export.py` | `/api/summary` and `/metrics` |
 | `terrarium/sources/` | Where the numbers come from: `local`, `docker`, `proxmox`, `prometheus`, `probes`, `demo` |
 | `terrarium/web/` | The front end: `terrarium.js` draws a garden, `greenhouse.js` the greenhouse, `terrarium.css` styles both |
 
@@ -44,6 +47,7 @@ to change.
 
 1. **No dependencies.** Python standard library only, plain JavaScript, no build step.
 2. **Read-only.** Terrarium never changes anything on the server it watches. Docker access is GET only.
+   The only thing it sends out is the notifications the user configured.
 3. **Nothing made up.** Every element is drawn from a real number, except in demo mode. If a number
    is missing, the element is not drawn.
 4. **Strict CSP.** No inline scripts or styles, no external requests from the browser.

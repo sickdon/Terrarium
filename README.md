@@ -23,6 +23,8 @@
   <a href="#how-to-read-the-garden">How to read it</a> ·
   <a href="#several-servers-the-greenhouse">Greenhouse</a> ·
   <a href="#proxmox-ve">Proxmox</a> ·
+  <a href="#notifications">Notifications</a> ·
+  <a href="#home-assistant-homepage-and-prometheus">Home Assistant</a> ·
   <a href="#data-sources">Data sources</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -50,7 +52,13 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
   Healthy ones bloom, unhealthy ones turn grey, crashed ones wilt.
 - ⛅ **The host is the weather**: CPU and load are the sky, the network a windsock and the wind, memory
   the mist, the disk a pond.
-- 🦋 **Websites, updates and reboots** become butterflies, weeds, thistles and a sign by the shed.
+- 🦋 **Websites, certificates, updates and reboots** become butterflies (autumn-coloured when the
+  https certificate expires within 14 days), weeds, thistles and a sign by the shed.
+- 🔔 **It tells you**: when a container stops or turns unhealthy, a site goes down, a certificate is
+  about to expire, the disk fills up or a server stops answering, a message on ntfy, Telegram, a
+  webhook (Slack, Discord, Gotify…) or e-mail; and another one when it is fine again.
+- 🏠 **Home Assistant, Homepage and Prometheus**: `/api/summary` is one small JSON for a status
+  light, `/metrics` has every number of every garden.
 - 🌙 **The real sky**: sun, night and moon phase for your location.
 - 📓 **A diary**: every night the server writes a short page about its day.
 - 🔍 **Exact on hover**: every element has a card with the real numbers, and the indicators above the
@@ -92,7 +100,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.5.0/terrarium_garden-1.5.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.6.0/terrarium_garden-1.6.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -117,7 +125,7 @@ can read. A part it cannot read is simply left out of the picture, never guessed
 | Weather, wind, mist, pond | The host's `/proc` and the disk | Nothing (in Docker: mount `/proc` read-only, as the Compose file does) |
 | Plants | **Every** container of the Docker host, grouped by Compose project; health from your healthchecks | Give it the Docker API (`DOCKER_URL`), read-only through the proxy in the Compose file |
 | Dormant plants | Containers you stopped on purpose | Label them `terrarium.parked=true`, or list them in `TERRARIUM_PARKED` |
-| Butterflies | The websites you list, checked every minute | `TERRARIUM_SITES=https://a.example,https://b.example` |
+| Butterflies | The websites you list, checked every minute, and their https certificates | `TERRARIUM_SITES=https://a.example,https://b.example` |
 | Weeds and thistles | Pending updates: `apt-check` on the host, or Ubuntu's login-banner summary | Nothing on the host; in Docker mount `/var/lib/update-notifier` read-only (Ubuntu) |
 | The reboot sign | `/var/run/reboot-required`, and a newer kernel in `/boot` than the running one | Nothing on the host; in Docker mount `/boot` read-only |
 | Sun and moon | Your coordinates | `TERRARIUM_LAT` / `TERRARIUM_LON` (optional) |
@@ -147,7 +155,7 @@ read-only paths above, as an unprivileged user.
 | 🎐 Windsock and 🌬 wind lines | **Network** traffic: the windsock hangs when quiet and stands straight out when busy, one stripe per ten times the traffic (1 KB/s … 10 MB/s); wind lines cross the garden, more and faster with more traffic |
 | 🌫 Mist | **Memory** above 75%: it settles behind the planters, thicker towards 100%; no mist = memory is fine |
 | 💧 Pond | **Disk** usage (overflows above 80%) |
-| 🦋 Butterflies / fireflies | **Websites** that answer; a grey one on the path is a site that is down |
+| 🦋 Butterflies / fireflies | **Websites** that answer; a grey one on the path is a site that is down; autumn-coloured wings (yellow and brown; an amber firefly at night) = its https **certificate** expires within 14 days or is not valid |
 | 🌿 Weeds, 🟣 thistles | Pending **package updates** (one weed per four), thistles are **security** updates |
 | 🪧 Sign | A **reboot is required**, with how many days it has been waiting and why (hover it) |
 | 🐌 Snails | Containers outside any project: test runs, `docker run` |
@@ -166,6 +174,96 @@ from the numbers it sampled:
 > 1.2 GB went over the wire. 12 updates are growing like weeds by the shed. Day 9 of the 'reboot me'
 > sign. The new kernel is still waiting in its pot. Christmas Eve: I wrapped my logs in tinsel. See you
 > tomorrow.
+
+## Notifications
+
+Terrarium can tell you when something goes wrong, so you do not have to look at the garden all day.
+Set one or more channels:
+
+```yaml
+TERRARIUM_NTFY: https://ntfy.sh/a-long-random-topic-name     # the ntfy app on your phone, nothing to sign up
+# TERRARIUM_TELEGRAM_TOKEN: 123456:ABC…    # a bot from @BotFather
+# TERRARIUM_TELEGRAM_CHAT: "123456789"     # your chat id (send /start to the bot, then ask @userinfobot)
+# TERRARIUM_WEBHOOK: https://hooks.slack.com/services/…   # Slack, Discord, Mattermost, Gotify, Home Assistant
+# TERRARIUM_SMTP: smtps://me%40example.com:app-password@smtp.example.com   # e-mail
+# TERRARIUM_MAIL_TO: me@example.com
+TERRARIUM_URL: https://garden.example.com      # optional: a link to the garden in every message
+```
+
+Then check that the messages arrive:
+
+```bash
+docker compose exec terrarium python -m terrarium --test-notify
+```
+
+| Message | When |
+|---|---|
+| 🥀 / 🍂 | A container turns **unhealthy** or **stops unexpectedly** (for 2 minutes); on Proxmox a guest with *Start at boot* is stopped |
+| 🦋 | A website does not answer (2 minutes) |
+| 🔒 | An https certificate expires within 14 days, or is not valid |
+| 💧 | The disk is 90% full (fine again below 85%) |
+| 🌫 | Memory above 92% for 5 minutes |
+| ⛈ | A CPU storm for 10 minutes |
+| 🟣 / 🪧 | Security updates are waiting / a reboot is required |
+| 🌫 | A server of the greenhouse stops answering (3 minutes), or its data source does |
+| ✅ | Each of these is fine again |
+
+Everything that changes in the same minute arrives as **one** message, a problem is sent once and
+not repeated, and the state is kept in the data folder, so a restart does not send it again. Leave
+out the kinds you do not want with `TERRARIUM_ALERTS_OFF=security,reboot`, and the "fine again"
+messages with `TERRARIUM_ALERTS_RECOVERY=off`. On a greenhouse, configure the channels on the
+greenhouse only: it watches every server it shows.
+
+## Home Assistant, Homepage and Prometheus
+
+`/api/summary` is one small JSON for a status light: `status` is `ok`, `warn`, `bad` or `muted`
+(no data), `headline` says why in words, then counts and one row per garden (`?g=<id>` for one).
+
+```json
+{"status": "bad", "label": "Needs you", "headline": "shop: 1 stopped unexpectedly, 1 unhealthy",
+ "need_you": 1, "worth_a_look": 0, "gardens_total": 3, "plants": {"total": 31, "healthy": 27, "attention": 2},
+ "sites": {"up": 2, "total": 3}, "updates": {"pending": 44, "security": 3}, "reboot_required": true, "gardens": […]}
+```
+
+**Home Assistant** (`configuration.yaml`):
+
+```yaml
+rest:
+  - resource: http://terrarium.lan:8080/api/summary
+    # headers: { Authorization: "Bearer <TERRARIUM_TOKEN>" }
+    scan_interval: 60
+    sensor:
+      - name: Terrarium
+        value_template: "{{ value_json.status }}"
+        json_attributes: [label, headline, need_you, plants, sites, updates, reboot_required]
+```
+
+Then an automation on `sensor.terrarium` changing to `bad`, or a card with its `headline`.
+
+**Homepage** (`services.yaml`):
+
+```yaml
+- Terrarium:
+    href: http://terrarium.lan:8080
+    widget:
+      type: customapi
+      url: http://terrarium.lan:8080/api/summary
+      mappings:
+        - { field: label, label: Garden }
+        - { field: { plants: attention }, label: Need you }
+        - { field: { updates: pending }, label: Updates }
+```
+
+**Prometheus**: `/metrics` has every number of every garden (`terrarium_cpu_percent`,
+`terrarium_plant_status`, `terrarium_site_cert_days`, `terrarium_garden_up`…), with the same token
+as the API if one is set:
+
+```yaml
+scrape_configs:
+  - job_name: terrarium
+    # authorization: { credentials: <TERRARIUM_TOKEN> }
+    static_configs: [{ targets: ["terrarium.lan:8080"] }]
+```
 
 ## Several servers: the greenhouse
 
@@ -288,8 +386,16 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `PROXMOX_FINGERPRINT` | — | SHA-256 fingerprint of a self-signed Proxmox certificate |
 | `PROXMOX_NODES` | all | Comma-separated nodes to show |
 | `PROXMOX_VERIFY_TLS` | `true` | `false` skips the certificate check (not recommended) |
+| `TERRARIUM_NTFY`, `TERRARIUM_NTFY_TOKEN` | — | [Notifications](#notifications) to an ntfy topic (`https://ntfy.sh/topic`), with a token for a protected server |
+| `TERRARIUM_TELEGRAM_TOKEN`, `TERRARIUM_TELEGRAM_CHAT` | — | Notifications from a Telegram bot to a chat |
+| `TERRARIUM_WEBHOOK` | — | Comma-separated URLs that get a JSON POST (`text`, `content`, `message`, `events`) |
+| `TERRARIUM_SMTP`, `TERRARIUM_MAIL_TO`, `TERRARIUM_MAIL_FROM` | — | E-mail: `smtps://user:password@host` (port 465) or `smtp://…` (STARTTLS, 587) |
+| `TERRARIUM_URL` | — | The address of the garden, linked in the messages |
+| `TERRARIUM_ALERTS_OFF` | — | Kinds not to send: `unreachable`, `nodata`, `plants`, `sites`, `certs`, `disk`, `memory`, `storm`, `security`, `reboot` |
+| `TERRARIUM_ALERTS_RECOVERY` | `on` | `off`: no "fine again" messages |
 
-`terrarium --help` lists the command-line flags.
+`terrarium --help` lists the command-line flags; `terrarium --test-notify` sends a test message to
+every notification channel.
 
 ## Embed it in your own page
 
@@ -309,7 +415,8 @@ the snapshot format, so you can feed it from anything.
 ## Security
 
 Read-only by design, binds to `127.0.0.1`, and has no login of its own: `TERRARIUM_TOKEN` protects
-the data API when servers talk to each other, not a page for people. If browsers on your network can
+the data API (and `/metrics`) when servers and tools talk to each other, not a page for people.
+The only things it sends out are the notifications you configure. If browsers on your network can
 reach it directly, set `TERRARIUM_HOSTS` to the names you open it with, so a malicious web page cannot
 read it through DNS rebinding. The greenhouse never follows redirects, so a server cannot send it,
 or its token, anywhere else. It shows container names,

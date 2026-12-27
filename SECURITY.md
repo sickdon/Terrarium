@@ -15,6 +15,11 @@ API (GET only) and the websites you list. It has no authentication of its own an
 `127.0.0.1` by default. The garden shows container names, image names and site URLs, so if you
 publish it, put it behind a reverse proxy with authentication.
 
+The only outgoing traffic besides those reads is the notifications you configure (ntfy, Telegram,
+a webhook, SMTP). Their tokens and passwords never appear in the logs, and notification requests do
+not follow redirects. `/metrics` and `/api/summary` are protected by `TERRARIUM_TOKEN` like the rest of
+the API.
+
 Never give it a writable Docker socket: use a read-only proxy as in `docker-compose.example.yml`.
 For Proxmox use an API token with the **PVEAuditor** role only, and `PROXMOX_FINGERPRINT` for a
 self-signed certificate, so the token is never sent to another server.
