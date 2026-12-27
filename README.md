@@ -67,7 +67,8 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
   the night it rained (CPU), the hour a container went down, the real sky of that moment.
 - 🐝 **Bees and seasons**: a bee visits every container created in the last day (a deploy), and the
   garden has the real season where the server is: snow on the ground in winter, blossom in spring,
-  falling leaves in autumn (scenery only: the sky and the rain are always the CPU).
+  falling leaves in autumn. The sky is always the CPU: in winter it still rains, and the storm
+  becomes a snowstorm.
 - 🖼 **A wall screen**: `#kiosk` fills the screen, pans along a long garden, keeps the screen on and
   dims at night; installable on the home screen, and it runs on old iPads (iOS 12 and later).
 - 🔍 **Exact on hover**: every element has a card with the real numbers, and the indicators above the
@@ -115,7 +116,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.10.0/terrarium_garden-1.10.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.11.0/terrarium_garden-1.11.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -176,7 +177,7 @@ read-only paths above, as an unprivileged user.
 | 🥀 Grey petals and ⚠ | **Unhealthy** |
 | 🍂 Brown, bent, ✖ | **Stopped unexpectedly** (exited with an error) |
 | 💤 Pale bud and *z* | Stopped on purpose, or a one-off job that finished well |
-| ☀️ → ☁️ → 🌧 → ⛈ | **CPU**: sunny (a clear sky after sunset), breezy, cloudy, rainy; storm when the load is above 1.5× the cores |
+| ☀️ → ☁️ → 🌧 → ⛈ | **CPU**: sunny (a clear sky after sunset), breezy, cloudy, rainy; storm when the load is above 1.5× the cores, a snowstorm 🌨 in winter |
 | 🎐 Windsock and 🌬 wind lines | **Network** traffic: the windsock hangs when quiet and stands straight out when busy, one stripe per ten times the traffic (1 KB/s … 10 MB/s); wind lines cross the garden, more and faster with more traffic |
 | 🌫 Mist | **Memory** above 75%: it settles behind the planters, thicker towards 100%; no mist = memory is fine |
 | 💧 Pond | **Disk** usage (overflows above 80%) |
@@ -186,7 +187,7 @@ read-only paths above, as an unprivileged user.
 | 🐌 Snails | Containers outside any project: test runs, `docker run` |
 | 🐝 Bees | A container **created less than a day ago**: a deploy, or a container recreated (they sleep at night) |
 | 🌙 Sky | The **real** sun, night and moon phase where the server is, and its local time |
-| ❄️ 🌸 🍂 Season | The **real** season where the server is (south of the equator too): snow on the ground in winter, blossom in spring, falling leaves in autumn. Scenery only: the sky and the rain are always the CPU |
+| ❄️ 🌸 🍂 Season | The **real** season where the server is (south of the equator too): snow on the ground in winter, blossom in spring, falling leaves in autumn. Scenery only: in winter too the rain is rain, only the storm turns into a snowstorm |
 
 The indicators above the picture show the exact numbers, and every element has a hover card
 (tap on phones). Nothing is drawn from made-up data, except in demo mode.

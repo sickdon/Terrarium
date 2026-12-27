@@ -210,9 +210,12 @@
     return { sun: { ha, el: elev(ha) }, moon: { ha: mha, el: elev(mha), phase } };
   }
   // the name of the weather follows the real sun: "sunny" only while the sun is up
-  function skyLook(wx, el) {
+  // in winter the storm (load well above the cores) is a snowstorm; the rain stays rain
+  const blizzard = (ms) => !!G && G.weather === "stormy" && season(ms == null ? nowMs() : ms) === "winter";
+  function skyLook(wx, el, ms) {
     const phase = el > 6 ? "day" : (el > -6 ? "twilight" : "night");
     const cap = (t) => t[0].toUpperCase() + t.slice(1);
+    if (wx === "stormy" && season(ms == null ? nowMs() : ms) === "winter") return { name: "snowstorm", label: "Snowstorm", icon: "🌨" };
     if (wx === "sunny") {
       const name = phase === "day" ? "sunny" : (phase === "twilight" ? "clear sky" : "clear night");
       return { name, label: cap(name), icon: { day: "☀", twilight: "🌇", night: "🌙" }[phase] };
@@ -1039,6 +1042,7 @@
   function drawRain(t, wind) {
     const n = G && G.weather === "stormy" ? 220 : (G && G.weather === "rainy" ? 130 : 0);
     if (!n) return;
+    if (blizzard()) { drawBlizzard(t, wind); return; }
     const r = prng(77), slant = .15 + wind * .45;
     ctx.fillStyle = "rgba(200,220,255,.55)";
     for (let i = 0; i < n; i++) {
@@ -1056,8 +1060,27 @@
     }
   }
 
+  // the winter storm: thick snow driven sideways by a strong wind, no lightning
+  function drawBlizzard(t, wind) {
+    const r = prng(78), push = 60 + wind * 50, n = Math.round(700 * W / MIN_W);
+    for (let i = 0; i < n; i++) {
+      const v = 30 + r() * 30, x0 = r() * (W + 80), big = r() > .65, ph = r() * 6;
+      const y = reduced ? r() * H : (r() * H + t * v) % H;
+      const x = ((x0 + (reduced ? 0 : t * push) + y * .9 + Math.sin(t * 2 + ph) * 3) % (W + 80) + W + 80) % (W + 80) - 40;
+      ctx.fillStyle = big ? "rgba(255,255,255,.95)" : "rgba(232,240,250,.8)";
+      ctx.fillRect(Math.round(x), Math.round(y), big ? 2 : 1, big ? 2 : 1);
+    }
+    if (reduced) return;
+    const s = prng(Math.floor(t * 3));                           // gusts: pale streaks of blown snow
+    ctx.fillStyle = "rgba(240,246,255,.45)";
+    for (let i = 0; i < 30 * W / MIN_W; i++) {
+      const x = s() * W, y = s() * H;
+      ctx.fillRect(Math.round(x), Math.round(y), 10 + Math.round(s() * 14), 1);
+    }
+  }
+
   function drawLightning(t) {
-    if (!G || G.weather !== "stormy" || reduced) return;
+    if (!G || G.weather !== "stormy" || reduced || blizzard()) return;
     if (lightning <= 0 && Math.random() < .005) lightning = 7;
     if (lightning <= 0) return;
     ctx.fillStyle = `rgba(255,255,255,${lightning / 16})`;
@@ -1148,12 +1171,14 @@
     drawBees(wg, t, dark);
     // ambient light: night blue, warm dusk, grey overcast
     const over = G ? ({ cloudy: .08, rainy: .2, stormy: .32 }[G.weather] || 0) : 0;
+    const whiteout = blizzard() ? .3 : 0;                         // a snowstorm greys the garden out to white
     wg.globalCompositeOperation = "source-atop";
     if (dark > 0) {
       wg.fillStyle = sunEl > -6 && sunEl < 6 ? `rgba(95,45,70,${.38 * dark})` : `rgba(6,12,40,${.56 * dark})`;
       wg.fillRect(0, 0, W, H);
     }
     if (over) { wg.fillStyle = `rgba(55,65,85,${over})`; wg.fillRect(0, 0, W, H); }
+    if (whiteout) { wg.fillStyle = `rgba(225,232,242,${whiteout * (1 - .6 * dark)})`; wg.fillRect(0, 0, W, H); }
     if (!G || !G.available) { wg.fillStyle = "rgba(10,10,20,.6)"; wg.fillRect(0, 0, W, H); }
     wg.globalCompositeOperation = "source-over";
     // moonlight on the pond after the tint, so it stays bright
@@ -1231,7 +1256,7 @@
         if (!host) return { title: "Sky", note: "CPU data is not available." };
         const ssn = season(nowMs());
         return { title: "Sky = CPU", pill: [skyLook(G.weather, a.sun.el).name, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok"],
-          note: G.weather_text,
+          note: G.weather_text + (blizzard() ? " In winter the storm is a snowstorm." : ""),
           rows: [["CPU", fmtPct(host.cpu)], ["Load (1/5/15 min)", [host.load1, host.load5, host.load15].map((v) => v == null ? "—" : v.toFixed(2)).join(" / ")], ["Cores", String(host.cores)],
             ["Season", `${ssn[0].toUpperCase() + ssn.slice(1)}: scenery from the date, not a metric`]] };
       }

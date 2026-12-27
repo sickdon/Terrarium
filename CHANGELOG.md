@@ -7,6 +7,15 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-27
+
+### Changed
+
+- **In winter the storm is a snowstorm.** When the load is well above the cores (the storm), in
+  winter thick snow blows sideways across a garden gone white, with no lightning, and the weather is
+  called *Snowstorm*. Clear, breezy, cloudy and rainy stay the same in every season: in winter too
+  the rain is rain.
+
 ## [1.10.0] - 2026-12-27
 
 ### Changed
@@ -226,7 +235,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/sickdon/Terrarium/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sickdon/Terrarium/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/sickdon/Terrarium/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/sickdon/Terrarium/compare/v1.7.0...v1.8.0
