@@ -213,3 +213,25 @@ def test_email_settings():
     e = notify.Email("smtp://me%40example.com:p%40ss@mail.example", "a@example.com, b@example.com")
     assert (e.host, e.port, e.tls, e.user, e.password, e.sender) == ("mail.example", 587, False, "me@example.com", "p@ss", "me@example.com")
     assert e.to == ["a@example.com", "b@example.com"] and notify.Email("smtps://mail.example", "a@x").port == 465
+
+
+def test_italian(monkeypatch):
+    from datetime import date
+
+    from terrarium import diary, export, i18n
+    assert i18n.pick({"TERRARIUM_LANG": "it"}) == "it" and i18n.pick({"TERRARIUM_LANG": "xx"}) is None and i18n.pick({}) is None
+    w, house, box = watcher(FakeEntry("web", "web-1", snap(api="unhealthy", disk=95)), lang="it")
+    w.tick(0), w.tick(60)
+    assert {e["text"] for e in box.sent[-1]["events"]} == {"shop-api-1 non sta bene — Up 2 hours (unhealthy)",
+                                                             "il disco è pieno al 95% (10.0 GB liberi)"}
+    house.entries[0].snap = snap()
+    w.tick(120), w.tick(180)
+    assert "shop-api-1 sta di nuovo bene" in box.sent[-1]["text"] and "di nuovo a posto" in box.sent[-1]["title"]
+    a = health.assess(garden.build(snap(api="unhealthy")), lang="it")
+    assert a["label"] == "Ha bisogno di te" and a["why"] == ["1 non sta bene"]
+    weather, text = diary.write(date(2026, 12, 24), {"cpu_avg": 4, "cores": 2, "disk_start": 50, "disk_end": 50,
+                                                      "sites": {"https://a": 1.0}}, "it")
+    assert weather == "sunny" and "Vigilia di Natale" in text and "il sito" in text.lower()
+    assert diary.write(date(2026, 12, 24), {"cpu_avg": 4}, "it") == diary.write(date(2026, 12, 24), {"cpu_avg": 4}, "it")
+    assert diary.title(date(2026, 12, 24), "it") == "Giovedì 24 dicembre 2026"
+    assert export.LABEL["bad"] == "Needs you"           # the API keeps its English codes; labels follow TERRARIUM_LANG

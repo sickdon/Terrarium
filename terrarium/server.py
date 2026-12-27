@@ -22,7 +22,7 @@ from .store import Store, sample_from
 
 log = logging.getLogger("terrarium.server")
 WEB = Path(__file__).resolve().parent / "web"
-STATIC = {"/terrarium.js": "terrarium.js", "/greenhouse.js": "greenhouse.js", "/terrarium.css": "terrarium.css",
+STATIC = {"/terrarium.js": "terrarium.js", "/greenhouse.js": "greenhouse.js", "/i18n.js": "i18n.js", "/terrarium.css": "terrarium.css",
           "/favicon.svg": "favicon.svg", "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
           "/icon-512.png": "icon-512.png", "/apple-touch-icon.png": "apple-touch-icon.png"}
 TYPES = {".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml",
@@ -41,8 +41,10 @@ class Collector:
     """Polls the source in the background: the API serves the last result, so visitors never wait."""
 
     def __init__(self, source, store: Store | None, tz: tzinfo, location: dict | None = None,
-                 every: int = 60, sample_every: int = 300, diary_every: int = 600, name: str | None = None):
+                 every: int = 60, sample_every: int = 300, diary_every: int = 600, name: str | None = None,
+                 lang: str | None = None):
         self.source, self.store, self.tz, self.location, self.name = source, store, tz, location, name
+        self.lang = lang
         self.every, self.sample_every, self.diary_every = every, sample_every, diary_every
         self.garden: dict = garden.build({}, location=location, name=name)
         self._last_sample = 0.0
@@ -60,7 +62,7 @@ class Collector:
                 self.store.add_sample(now, sample_from(snap, g))
                 self._last_sample = now
             if now - self._last_diary >= self.diary_every:
-                n = self.store.write_missing(now, self.tz)
+                n = self.store.write_missing(now, self.tz, self.lang)
                 if n:
                     log.info("diary: %d new page(s)", n)
                 self._last_diary = now
@@ -86,12 +88,14 @@ GARDEN_ID = re.compile(r"^[a-z0-9-]{1,48}$")
 HISTORY_HOURS = 7 * 24          # the samples are kept 8 days
 
 
-def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
+def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None, lang: str | None = None):
     """Routes:  /  (the greenhouse, or the only garden)  /g/<id>  /api/greenhouse  /api/garden?g=<id>
     /api/diary?g=<id>  /api/history?g=<id>&hours=24  /api/summary[?g=<id>]  /metrics  /healthz
     and the static files.
     With a token, /api/* and /metrics need  Authorization: Bearer.
-    With ``hosts`` (TERRARIUM_HOSTS), any other Host header is refused: no DNS rebinding."""
+    With ``hosts`` (TERRARIUM_HOSTS), any other Host header is refused: no DNS rebinding.
+    With ``lang`` (TERRARIUM_LANG) the JSON says which language the pages should use."""
+    tag = {"lang": lang} if lang else {}
     page = (WEB / "index.html").read_text()
     house = (WEB / "greenhouse.html").read_text()
 
@@ -156,15 +160,15 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
                 if gid is not None and not GARDEN_ID.match(gid):
                     return self._json({"error": "garden"}, 404)
                 if path == "/api/greenhouse":
-                    return self._json(greenhouse.overview())
+                    return self._json({**greenhouse.overview(), **tag})
                 if path == "/api/summary":
-                    data = export.summary(greenhouse, gid)
+                    data = export.summary(greenhouse, gid, lang)
                     return self._json(data) if data else self._json({"error": "garden"}, 404)
                 entry = greenhouse.find(gid)
                 if entry is None:
                     return self._json({"error": "garden"}, 404)
                 if path == "/api/garden":
-                    return self._json(greenhouse.garden(entry.id))
+                    return self._json({**greenhouse.garden(entry.id), **tag})
                 if path == "/api/diary":
                     return self._json(entry.diary())
                 if path == "/api/history":
@@ -201,7 +205,7 @@ def make_handler(greenhouse, token: str = "", hosts: set[str] | None = None):
 
 
 def serve(greenhouse, host: str = "127.0.0.1", port: int = 8080, token: str = "",
-          hosts: set[str] | None = None) -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer((host, port), make_handler(greenhouse, token, hosts))
+          hosts: set[str] | None = None, lang: str | None = None) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), make_handler(greenhouse, token, hosts, lang))
     httpd.daemon_threads = True
     return httpd

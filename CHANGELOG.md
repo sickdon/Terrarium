@@ -7,6 +7,19 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-27
+
+### Added
+
+- **Italian.** The pages follow the language of the browser (`#lang=it` or `#lang=en` to choose);
+  `TERRARIUM_LANG=it` also writes the diary, the notifications and the labels of `/api/summary` in
+  Italian, and makes it the language of every page. The words live in `terrarium/web/i18n.js` and
+  `terrarium/i18n.py`: a new language is one table in each.
+
+### Fixed
+
+- "1 hours" in the age of a plant younger than an hour and a half.
+
 ## [1.8.0] - 2026-12-27
 
 ### Added
@@ -197,7 +210,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/sickdon/Terrarium/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/sickdon/Terrarium/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/sickdon/Terrarium/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/sickdon/Terrarium/compare/v1.5.0...v1.6.0

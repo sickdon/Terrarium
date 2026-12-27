@@ -24,6 +24,10 @@
     try { OPT[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? "" : decodeURIComponent(kv.slice(i + 1)); } catch (e) { /* not ours */ }
   });
   const KIOSK = "kiosk" in OPT;
+  // words: English here, translated by i18n.js when the page loads it (#lang=, TERRARIUM_LANG, the browser)
+  const I18N = window.TerrariumI18n;
+  let LANG = I18N ? I18N.pick() : "en";
+  let tr = I18N ? I18N.make(LANG) : (x) => x;
   if (KIOSK) document.documentElement.classList.add("tr-kiosk");
 
   // ================================================================== constants
@@ -60,10 +64,10 @@
   const cv = el("canvas", "tr-canvas");
   cv.width = W; cv.height = H;
   cv.setAttribute("role", "img");
-  cv.setAttribute("aria-label", "Animated garden drawn from the server metrics. Hover or tap anything to see what it means.");
+  cv.setAttribute("aria-label", tr("Animated garden drawn from the server metrics. Hover or tap anything to see what it means."));
   const card = el("div", "tr-card");
   card.hidden = true;
-  const caption = el("figcaption", "tr-caption", "Waking the garden up…");
+  const caption = el("figcaption", "tr-caption", tr("Waking the garden up…"));
   const alertBox = el("p", "tr-alert");
   alertBox.hidden = true;
   alertBox.setAttribute("role", "status");
@@ -72,12 +76,12 @@
   timeBar.hidden = true;
   const playBtn = el("button", "tr-time-play", "▶");
   playBtn.type = "button";
-  playBtn.setAttribute("aria-label", "Play the last 24 hours");
+  playBtn.setAttribute("aria-label", tr("Play the last 24 hours"));
   const range = el("input", "tr-time-range");
   range.type = "range"; range.min = "0"; range.max = "1"; range.value = "1"; range.step = "1";
-  range.setAttribute("aria-label", "Time: drag back to see the garden as it was");
-  const timeLabel = el("span", "tr-time-label", "Live");
-  const liveBtn = el("button", "tr-time-live", "● Live");
+  range.setAttribute("aria-label", tr("Time: drag back to see the garden as it was"));
+  const timeLabel = el("span", "tr-time-label", tr("Live"));
+  const liveBtn = el("button", "tr-time-live", tr("● Live"));
   liveBtn.type = "button"; liveBtn.hidden = true;
   timeBar.append(playBtn, range, timeLabel, liveBtn);
   scroller.append(cv);
@@ -151,7 +155,7 @@
   const fmtRate = (n) => n == null ? "—" : fmtBytes(n) + "/s";
   function fmtDays(d) {
     if (d == null) return "unknown";
-    if (d < 1) return `${Math.max(1, Math.round(d * 24))} hours`;
+    if (d < 1) { const h = Math.max(1, Math.round(d * 24)); return h === 1 ? "1 hour" : `${h} hours`; }
     return `${d.toFixed(d < 10 ? 1 : 0)} days`;
   }
   const fmtTime = (date) => date ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—";
@@ -879,8 +883,11 @@
     px(g, x, y, "#d9b47c", 34, 19);
     for (let i = 0; i < 4; i++) px(g, x + 1, y + 4 + i * 4, "#c9a26a", 32, 1);
     px(g, x + 1, y + 1, "#4a2d16"); px(g, x + 32, y + 1, "#4a2d16");
-    text(g, "REBOOT", x + 5, y + 3, "#8a1f12");
-    const days = u.reboot_days == null ? "NEEDED" : (u.reboot_days_capped ? "30+ DAYS" : `${u.reboot_days} DAY${u.reboot_days === 1 ? "" : "S"}`);
+    const it = LANG === "it", word = it ? "RIAVVIO" : "REBOOT";
+    text(g, word, x + Math.round((34 - textWidth(word)) / 2), y + 3, "#8a1f12");
+    let days = u.reboot_days == null ? (it ? "SERVE" : "NEEDED") : (u.reboot_days_capped ? (it ? "30+ GG" : "30+ DAYS")
+      : (it ? `${u.reboot_days} ${u.reboot_days === 1 ? "GIORNO" : "GIORNI"}` : `${u.reboot_days} DAY${u.reboot_days === 1 ? "" : "S"}`));
+    if (textWidth(days) > 33) days = `${u.reboot_days} GG`;                         // the sign is 34 pixels wide
     text(g, days, x + Math.round((34 - textWidth(days)) / 2), y + 11, "#3b2412");
     hits.push({ kind: "sign", x0: x - 1, y0: y - 1, x1: x + 35, y1: y + 44, z: 4 });
   }
@@ -1178,13 +1185,13 @@
     switch (h.kind) {
       case "plant": {
         const p = h.ref.p;
-        const rows = [["Garden bed", p.project], ["Age", p.age_days == null ? "unknown" : fmtDays(p.age_days)]];
+        const rows = [["Garden bed", p.project, true], ["Age", p.age_days == null ? "unknown" : fmtDays(p.age_days)]];
         if (p.restarts) rows.push(["Restarts", String(p.restarts)]);
-        if (p.image) rows.push([isPve() ? "Guest" : "Image", p.image]);
-        if (p.status_text) rows.push([isPve() ? "Proxmox says" : "Docker says", p.status_text]);
+        if (p.image) rows.push([isPve() ? "Guest" : "Image", p.image, true]);
+        if (p.status_text) rows.push([isPve() ? "Proxmox says" : "Docker says", p.status_text, true]);
         rows.push(["Drawn as", h.ref.kind === "bush" ? "hydrangea" : h.ref.kind]);
         const note = p.meaning + (isNew(p) ? " A bee is visiting: it was created less than a day ago (a deploy, or the container was recreated)." : "");
-        if (TL && TL.idx != null) rows.unshift(["At", fmtWhen(TL.frames[TL.idx].t)]);
+        if (TL && TL.idx != null) rows.unshift(["At", tr(fmtWhen(TL.frames[TL.idx].t)), true]);
         return { title: p.name, mono: true, pill: [LABEL[p.status], TONE[p.status]], note, rows };
       }
       case "bed": {
@@ -1194,7 +1201,8 @@
         const pve = isPve(), n = b.plants.length;
         const sub = pve ? `${BED_NAMES[b.project] ? "Proxmox" : "Proxmox pool"} · ${n} guest${n === 1 ? "" : "s"}`
           : `Compose project · ${n} container${n === 1 ? "" : "s"}`;
-        return { title: pve && BED_NAMES[b.project] ? BED_NAMES[b.project] : b.project, sub, pill: bad ? [`${bad} need attention`, "warn"] : ["All fine", "ok"], rows };
+        const own = pve && BED_NAMES[b.project];
+        return { title: own ? BED_NAMES[b.project] : b.project, raw: !own, sub, pill: bad ? [`${bad} need attention`, "warn"] : ["All fine", "ok"], rows };
       }
       case "pond":
         if (!host) return { title: "Pond", note: "Disk usage is not available." };
@@ -1230,14 +1238,14 @@
         note: "Network = the windsock and the wind lines. Memory = mist behind the planters, from 75% used, thicker towards 100%." };
       case "site": {
         const s = h.site, rows = s.latency_ms != null ? [["Response time", `${s.latency_ms} ms`]] : [];
-        if (s.cert_error) rows.push(["Certificate", `not valid: ${s.cert_error}`]);
+        if (s.cert_error) rows.push(["Certificate", tr("not valid: {why}").replace("{why}", s.cert_error), true]);
         else if (s.cert_days != null) {
           const on = s.cert_expires ? ` (${new Date(s.cert_expires * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })})` : "";
-          rows.push(["Certificate", (s.cert_days < 0 ? "expired" : `expires in ${s.cert_days} day${s.cert_days === 1 ? "" : "s"}`) + on]);
+          rows.push(["Certificate", tr(s.cert_days < 0 ? "expired" : `expires in ${s.cert_days} day${s.cert_days === 1 ? "" : "s"}`) + on, true]);
         }
         const note = !s.up ? "A grey butterfly on the path: the site does not answer."
           : (s.cert_warn ? "Autumn-coloured wings (an amber firefly at night): its certificate expires soon, or is not valid. Renew it." : "A butterfly by day, a firefly by night.");
-        return { title: s.url.replace(/^https?:\/\//, "").replace(/\/$/, ""), sub: "Website check",
+        return { title: s.url.replace(/^https?:\/\//, "").replace(/\/$/, ""), raw: true, sub: "Website check",
           pill: !s.up ? ["Down", "bad"] : (s.cert_warn ? ["Certificate", "warn"] : ["Up", "ok"]), rows, note };
       }
       case "weed":
@@ -1245,7 +1253,7 @@
           rows: [["Security updates", String(u.security)], ["Drawn as", `${u.weeds} weed${u.weeds === 1 ? "" : "s"} (1 per ${4} updates) + ${u.thistles} thistle${u.thistles === 1 ? "" : "s"}`]] };
       case "sign":
         return { title: "Reboot required", pill: [u.reboot_days == null ? "pending" : (u.reboot_days_capped ? "30+ days" : `${u.reboot_days} days`), "warn"],
-          rows: u.reboot_reason ? [["Why", u.reboot_reason]] : [],
+          rows: u.reboot_reason ? [["Why", u.reboot_reason, true]] : [],
           note: "Installed updates (often a new kernel) wait for a reboot. The sign goes away after it." };
       case "snail":
         return { title: h.name, mono: true, sub: "Snail = a container outside any project", note: "One-off containers, test runs and plain docker run." };
@@ -1263,14 +1271,14 @@
       lastCardKey = key;
       kids(card);
       const head = el("div", "tr-card-head");
-      head.append(el("strong", c.mono ? "tr-card-title tr-mono" : "tr-card-title", c.title));
-      if (c.pill) head.append(el("span", `tr-pill tr-${c.pill[1]}`, c.pill[0]));
+      head.append(el("strong", c.mono ? "tr-card-title tr-mono" : "tr-card-title", c.mono || c.raw ? c.title : tr(c.title)));
+      if (c.pill) head.append(el("span", `tr-pill tr-${c.pill[1]}`, tr(c.pill[0])));
       card.append(head);
-      if (c.sub) card.append(el("div", "tr-card-sub", c.sub));
-      if (c.note) card.append(el("p", "tr-card-note", c.note));
+      if (c.sub) card.append(el("div", "tr-card-sub", tr(c.sub)));
+      if (c.note) card.append(el("p", "tr-card-note", tr(c.note)));
       if (c.rows && c.rows.length) {
         const dl = el("dl", "tr-card-rows");
-        for (const [k, v] of c.rows) dl.append(el("dt", "", k), el("dd", "", v));
+        for (const [k, v, raw] of c.rows) dl.append(el("dt", "", tr(k)), el("dd", "", raw ? v : tr(v)));   // raw: names, Docker's words
         card.append(dl);
       }
     }
@@ -1323,14 +1331,14 @@
   function tile(label, value, sub, pct, tone, hint) {
     const d = el("div", `tr-tile tr-${tone || "muted"}`);
     const top = el("div", "tr-tile-top");
-    top.append(el("span", "tr-tile-label", label), el("span", "tr-tile-hint", hint));
-    d.append(top, el("div", "tr-tile-value", value));
+    top.append(el("span", "tr-tile-label", tr(label)), el("span", "tr-tile-hint", tr(hint)));
+    d.append(top, el("div", "tr-tile-value", tr(value)));
     if (pct != null) {
       const bar = el("div", "tr-bar"), fill = el("i");
       fill.style.width = `${clamp(pct, 0, 100)}%`;
       bar.append(fill); d.append(bar);
     }
-    if (sub) d.append(el("div", "tr-tile-sub", sub));
+    if (sub) d.append(el("div", "tr-tile-sub", tr(sub)));
     return d;
   }
   const tone3 = (v, warn, bad) => v == null ? "muted" : (v >= bad ? "bad" : (v >= warn ? "warn" : "ok"));
@@ -1339,7 +1347,7 @@
     if (!G || !G.available) { hud.append(tile("Status", "No data", "the data source does not answer", null, "muted", "")); return; }
     const h = G.host;
     const look = skyLook(G.weather, astro(nowMs()).sun.el);
-    hud.append(tile("Weather", `${look.icon} ${look.label}`, G.weather_text, null, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok", "sky"));
+    hud.append(tile("Weather", `${look.icon} ${tr(look.label)}`, G.weather_text, null, { stormy: "bad", rainy: "warn", cloudy: "info" }[G.weather] || "ok", "sky"));
     if (h) {
       hud.append(tile("CPU", fmtPct(h.cpu), `${h.cores} core${h.cores === 1 ? "" : "s"}`, h.cpu, tone3(h.cpu, 50, 85), "clouds · rain"));
       const lp = h.load1 != null ? h.load1 / h.cores * 100 : null;
@@ -1376,13 +1384,13 @@
   }
 
   function renderCaption() {
-    if (!G || !G.available) { caption.textContent = "The data source does not answer: the garden is in the dark."; return; }
+    if (!G || !G.available) { caption.textContent = tr("The data source does not answer: the garden is in the dark."); return; }
     const d = new Date((G.generated_at || 0) * 1000);
     if (KIOSK) { caption.textContent = `${G.name ? G.name + " · " : ""}${fmtTime(d)}`; return; }
-    if (TL && TL.idx != null) { caption.textContent = `⏪ ${fmtWhen(TL.frames[TL.idx].t)} · the garden as it was`; return; }
+    if (TL && TL.idx != null) { caption.textContent = tr("⏪ {t} · the garden as it was").replace("{t}", tr(fmtWhen(TL.frames[TL.idx].t))); return; }
     const narrow = root.clientWidth < 560;
-    caption.textContent = narrow ? `${fmtTime(d)} · ${scrollable ? "swipe ↔ · " : ""}tap anything`
-      : `Updated ${fmtTime(d)} · ${scrollable ? "scroll ↔ for the whole garden · " : ""}hover or tap anything`;
+    caption.textContent = tr(narrow ? `${fmtTime(d)} · ${scrollable ? "swipe ↔ · " : ""}tap anything`
+      : `Updated ${fmtTime(d)} · ${scrollable ? "scroll ↔ for the whole garden · " : ""}hover or tap anything`);
   }
 
   // ================================================================== data
@@ -1394,14 +1402,15 @@
       if (r.status === 401 || r.status === 403 || !json) {
         stopped = true;
         const body = json ? await r.json().catch(() => ({})) : {};
-        alertBox.textContent = body.error === "token"
+        alertBox.textContent = tr(body.error === "token"
           ? (TOKEN ? "The token in the address is not the right one." : "This Terrarium is protected: open it with #token=… at the end of the address.")
-          : "Session expired: reload the page to wake the garden up.";
+          : "Session expired: reload the page to wake the garden up.");
         alertBox.hidden = false;
         return;
       }
       if (!r.ok) throw new Error(String(r.status));
       LIVE = G = await r.json();
+      if (I18N && LIVE.lang) setLang(I18N.pick(LIVE.lang));
       if (G.location && typeof G.location.lat === "number") { LAT = G.location.lat; LON = G.location.lon; }
       layout();
       if (TL && TL.idx != null) showFrame(TL.idx);
@@ -1409,12 +1418,13 @@
       alertBox.hidden = G.reachable !== false;
       if (G.reachable === false) {
         const since = G.unreachable_since ? ` since ${fmtTime(new Date(G.unreachable_since * 1000))}` : "";
-        alertBox.textContent = `This server has not answered${since}${G.error ? ` (${G.error})` : ""}. ` +
-          (G.available ? "What you see is the last known state." : "There is nothing to show yet.");
+        const why = G.error ? tr(" ({e})").replace("{e}", tr(G.error)) : "";
+        alertBox.textContent = tr(G.available ? "This server has not answered{a}. What you see is the last known state."
+          : "This server has not answered{a}. There is nothing to show yet.").replace("{a}", (since ? tr(since) : "") + why);
       }
       if (reduced) frame(performance.now());
     } catch (e) {
-      alertBox.textContent = "Refresh failed: retrying in a minute.";
+      alertBox.textContent = tr("Refresh failed: retrying in a minute.");
       alertBox.hidden = false;
     }
   }
@@ -1427,7 +1437,7 @@
       if (!r.ok) return;
       const pages = await r.json();
       kids(box);
-      if (!pages.length) { box.append(el("li", "tr-diary-empty", "The first page will appear after the first night.")); return; }
+      if (!pages.length) { box.append(el("li", "tr-diary-empty", tr("The first page will appear after the first night."))); return; }
       for (const p of pages) {
         const li = el("li", `tr-page tr-w-${String(p.weather).replace(/[^a-z]/g, "")}`);   // pages can come from another server
         const h = el("h3");
@@ -1439,6 +1449,20 @@
       }
     } catch (e) { /* the diary is optional */ }
   }
+
+  function setLang(l) {
+    if (!I18N) return;
+    const changed = l !== LANG;
+    LANG = l; tr = I18N.make(l);
+    I18N.page(tr);
+    document.documentElement.lang = l;
+    if (!changed) return;
+    caption.textContent = tr("Waking the garden up…");
+    timeLabel.textContent = tr(TL && TL.idx != null ? fmtWhen(TL.frames[TL.idx].t) : "Live");
+    liveBtn.textContent = tr("● Live");
+    lastCardKey = "";
+  }
+  setLang(LANG);
 
   // ================================================================== time slider
   const STATUS_OF = { b: "blooming", g: "green", s: "starting", k: "sick", w: "wilted", d: "dormant" };
@@ -1500,7 +1524,7 @@
     }
     G = v;
     range.value = String(i);
-    timeLabel.textContent = fmtWhen(f.t);
+    timeLabel.textContent = tr(fmtWhen(f.t));
     liveBtn.hidden = false;
     renderHud(); renderCaption();
     if (reduced) frame(performance.now());
@@ -1511,7 +1535,7 @@
     for (const P of plants) P.p = P.live;
     G = LIVE;
     range.value = range.max;
-    timeLabel.textContent = "Live";
+    timeLabel.textContent = tr("Live");
     liveBtn.hidden = true;
     renderHud(); renderCaption();
     if (reduced) frame(performance.now());

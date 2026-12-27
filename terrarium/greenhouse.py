@@ -94,7 +94,7 @@ class LocalGarden:
         return self.collector.garden
 
     def diary(self) -> list[dict]:
-        return self.store.pages() if self.store else []
+        return self.store.pages(lang=getattr(self.collector, "lang", None)) if self.store else []
 
     def history(self, hours: int = 24) -> dict:
         now = time.time()

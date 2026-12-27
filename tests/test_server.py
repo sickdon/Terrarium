@@ -52,7 +52,8 @@ def test_api_and_static(server):
     for path, ctype in (("/", "text/html"), ("/terrarium.js", "javascript"), ("/greenhouse.js", "javascript"),
                         ("/terrarium.css", "text/css"), ("/favicon.svg", "svg"), ("/g/web", "text/html"),
                         ("/manifest.webmanifest", "application/manifest+json"), ("/icon-192.png", "image/png"),
-                        ("/icon-512.png", "image/png"), ("/apple-touch-icon.png", "image/png")):
+                        ("/icon-512.png", "image/png"), ("/apple-touch-icon.png", "image/png"),
+                        ("/i18n.js", "javascript")):
         s, h, _ = get(base + path)
         assert s == 200 and ctype in h["Content-Type"], path
     assert get(base + "/api/diary")[2] == b"[]"
@@ -102,7 +103,7 @@ def test_page_has_no_inline_code():
     for page in ("index.html", "greenhouse.html"):
         html = (WEB / page).read_text()
         assert "<script>" not in html and "style=" not in html and "<style" not in html
-    for script in ("terrarium.js", "greenhouse.js"):
+    for script in ("terrarium.js", "greenhouse.js", "i18n.js"):
         js = (WEB / script).read_text()
         assert "innerHTML" not in js and "eval(" not in js and "new Function" not in js
 

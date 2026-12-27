@@ -10,7 +10,7 @@ import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import __version__, alerts, notify, sources
+from . import __version__, alerts, i18n, notify, sources
 from .greenhouse import Greenhouse, LocalGarden, ProxmoxCluster, RemoteGarden, parse_gardens, slug
 from .server import Collector, serve
 from .sources.docker import Docker
@@ -42,10 +42,11 @@ def _local_name(env, src) -> str:
 def build_greenhouse(env, demo: str | None, data: str | None, tz, location) -> Greenhouse:
     """Every garden this process shows, from the environment (see the README)."""
     taken: set[str] = set()
+    lang = i18n.pick(env)
 
     def collector(src, name: str, db: str):
         store = Store(os.path.join(data, db)) if data else None
-        return Collector(src, store, tz, location, name=name), store
+        return Collector(src, store, tz, location, name=name, lang=lang), store
 
     if demo == "greenhouse":
         gardens = []
@@ -96,9 +97,11 @@ def test_notify(env, log) -> int:
         return 2
     name = env.get("TERRARIUM_NAME") or socket.gethostname()
     url = env.get("TERRARIUM_URL", "").rstrip("/") or None
-    m = {"title": f"🌱 {name}: Terrarium can reach you", "severity": "info", "url": url and url + "/",
-         "text": "This is a test message. From now on the garden tells you here when something goes wrong, "
-                 "and when it is fine again.", "events": []}
+    lang = i18n.pick(env)
+    m = {"title": "🌱 " + i18n.t(lang, "{name}: Terrarium can reach you", name=name), "severity": "info",
+         "url": url and url + "/", "events": [],
+         "text": i18n.t(lang, "This is a test message. From now on the garden tells you here when something goes wrong, "
+                              "and when it is fine again.")}
     failed = 0
     for kind, err in notify.deliver(channels, m):
         print(f"{kind:9} {'sent' if err is None else 'FAILED: ' + err}")
@@ -148,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
         log.info("notifications: %s", ", ".join(c.kind for c in watcher.channels))
     token = env.get("TERRARIUM_TOKEN", "")
     hosts = {h.strip().lower() for h in env.get("TERRARIUM_HOSTS", "").split(",") if h.strip()} or None
-    httpd = serve(house, a.host, a.port, token, hosts)
+    httpd = serve(house, a.host, a.port, token, hosts, i18n.pick(env))
     names = ", ".join(f"{g.name} ({g.kind})" for g in house.gardens())
     log.info("serving on http://%s:%d — gardens: %s%s", a.host, a.port, names, " — API token required" if token else "")
     try:

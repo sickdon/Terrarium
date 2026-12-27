@@ -7,6 +7,7 @@ from __future__ import annotations
 import time
 
 from . import __version__, health
+from .i18n import t
 
 RANK = {"bad": 3, "warn": 2, "muted": 1, "ok": 0}
 LABEL = {"bad": "Needs you", "warn": "Have a look", "muted": "No data", "ok": "All fine"}
@@ -19,7 +20,7 @@ def _entries(house, gid: str | None):
     return [e] if e else []
 
 
-def summary(house, gid: str | None = None) -> dict | None:
+def summary(house, gid: str | None = None, lang: str | None = None) -> dict | None:
     """One small JSON for a status light: the worst garden decides, with the reasons in words."""
     entries = _entries(house, gid)
     if not entries:
@@ -28,7 +29,7 @@ def summary(house, gid: str | None = None) -> dict | None:
     reboot = False
     for e in entries:
         g = house.garden(e.id) or {}
-        a = health.assess(g, e.reachable, e.error)
+        a = health.assess(g, e.reachable, e.error, lang)
         ps = health.plants(g)
         plants["total"] += g.get("plants_total") or len(ps)
         plants["healthy"] += sum(1 for p in ps if p["status"] in ("blooming", "green"))
@@ -49,8 +50,8 @@ def summary(house, gid: str | None = None) -> dict | None:
     warn = [r for r in rows if r["status"] == "warn"]
     shown = [r for r in rows if r["why"]][:3]
     headline = " · ".join(f"{r['name']}: {', '.join(r['why'][:3])}" if len(rows) > 1 else ", ".join(r["why"][:4])
-                          for r in shown) or "Everything is growing."
-    return {"version": 1, "generated_at": int(time.time()), "status": worst, "label": LABEL[worst], "headline": headline,
+                          for r in shown) or t(lang, "Everything is growing.")
+    return {"version": 1, "generated_at": int(time.time()), "status": worst, "label": t(lang, LABEL[worst]), "headline": headline,
             "need_you": len(bad), "worth_a_look": len(warn), "gardens_total": len(rows),
             "plants": plants, "sites": sites, "updates": updates, "reboot_required": reboot, "gardens": rows}
 

@@ -80,6 +80,9 @@ the weather, the disk is a pond. Hover anything to get the real numbers.
 - 📱 **Any screen, any size**: every plant has a slot of its own, so a server with many containers
   is a longer garden, never a squashed one (up to 200 plants; the HUD says if more are not drawn).
   On a phone the garden stays big enough to read and you swipe along it; tap a plant for its card.
+- 🇬🇧 🇮🇹 **English and Italian**: the pages follow the browser, `TERRARIUM_LANG=it` also writes
+  the diary, the notifications and `/api/summary` in Italian. More languages are one file away
+  (`terrarium/web/i18n.js`, `terrarium/i18n.py`).
 - 🔒 **Read-only and tiny**: Python standard library and plain JavaScript, no build step, no
   dependencies, a strict Content-Security-Policy. Runs on amd64 and arm64 (Raspberry Pi included).
 
@@ -112,7 +115,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.8.0/terrarium_garden-1.8.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.9.0/terrarium_garden-1.9.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -427,6 +430,7 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `TERRARIUM_UPDATES_FILE` | `/var/lib/update-notifier/updates-available` | Ubuntu's update summary, used when `apt-check` is not available |
 | `TERRARIUM_BOOT_DIR` | `/boot` | Installed kernels: a newer one than the running kernel puts up the reboot sign |
 | `TERRARIUM_LOG` | `INFO` | Log level |
+| `TERRARIUM_LANG` | — | `it`: the diary, the notifications, `/api/summary` and the pages in Italian (without it the pages follow the browser, the rest is English) |
 | `TERRARIUM_NAME` | the Docker host's name, or the hostname | This garden's name, shown as its title |
 | `TERRARIUM_GARDENS` | — | Other Terrariums to show in the greenhouse: `name=http(s)://host:port, …` |
 | `TERRARIUM_GARDENS_TOKEN` | — | Token sent to those servers |
@@ -446,7 +450,7 @@ PROMETHEUS_URL=http://prometheus:9090 PROMETHEUS_SELECTOR='instance="web1:9100"'
 | `TERRARIUM_ALERTS_RECOVERY` | `on` | `off`: no "fine again" messages |
 
 In the address of the page, after `#` and joined with `&`: `token=…`, `kiosk`, `cycle=30`, `dim=off`,
-`fps=10`, `season=winter` (see [A wall screen](#a-wall-screen-or-an-old-ipad)).
+`fps=10`, `season=winter`, `lang=it` (see [A wall screen](#a-wall-screen-or-an-old-ipad)).
 
 `terrarium --help` lists the command-line flags; `terrarium --test-notify` sends a test message to
 every notification channel.
@@ -458,6 +462,7 @@ Content-Security-Policy (no inline scripts or styles):
 
 ```html
 <link rel="stylesheet" href="/terrarium.css">
+<script src="/i18n.js" defer></script>         <!-- optional: other languages -->
 <script src="/terrarium.js" defer></script>
 <div data-terrarium data-state-url="/api/garden" data-history-url="/api/history"></div>   <!-- history: optional -->
 <ol data-terrarium-diary data-diary-url="/api/diary"></ol>   <!-- optional -->
@@ -478,8 +483,8 @@ images and site URLs: if you publish it, put it behind a reverse proxy with auth
 it a writable Docker socket. See [SECURITY.md](SECURITY.md).
 
 Every release is built by GitHub Actions from its tag, and you can check it: the image is signed
-with cosign (keyless) and has an SBOM and build provenance; the wheel and the source archive have
-build provenance attestations.
+with cosign (keyless; verify with cosign 3 or newer) and has an SBOM and build provenance; the wheel
+and the source archive have build provenance attestations.
 
 ```bash
 cosign verify ghcr.io/sickdon/terrarium:1 \

@@ -20,7 +20,8 @@ import threading
 import time
 from pathlib import Path
 
-from . import health, notify
+from . import health, i18n, notify
+from .i18n import t
 
 log = logging.getLogger("terrarium.alerts")
 KINDS = ("unreachable", "nodata", "plants", "sites", "certs", "disk", "memory", "storm", "security", "reboot")
@@ -33,57 +34,62 @@ MAX_LINES = 25
 RANK = {"bad": 3, "warn": 2, "info": 1, "ok": 0}
 
 
-def _ago(seconds: float) -> str:
+def _ago(seconds: float, lang: str | None = None) -> str:
     m = max(1, round(seconds / 60))
     if m < 90:
-        return f"{m} min"
+        return t(lang, "{m} min", m=m)
     h = round(m / 60)
-    return f"{h} h" if h < 48 else f"{round(h / 24)} days"
+    return t(lang, "{h} h", h=h) if h < 48 else t(lang, "{d} days", d=round(h / 24))
 
 
-def recovered(kind: str, key: str, g: dict, since: float | None, now: float) -> str | None:
+def recovered(kind: str, key: str, g: dict, since: float | None, now: float, lang: str | None = None) -> str | None:
     """The "fine again" line of a problem that went away, from the garden as it is now."""
     h = g.get("host") or {}
+    pct = health._pct
     if kind == "unreachable":
-        return "answers again" + (f" (silent for {_ago(now - since)})" if since else "")
+        return t(lang, "answers again (silent for {ago})", ago=_ago(now - since, lang)) if since else t(lang, "answers again")
     if kind == "nodata":
-        return "its data source answers again"
+        return t(lang, "its data source answers again")
     if kind == "plants":
         name = key.split(":", 1)[1].rsplit(":", 1)[0]
         p = next((p for p in health.plants(g) if p["name"] == name), None)
         if p is None:
-            return f"{name} is gone from the garden"
+            return t(lang, "{name} is gone from the garden", name=name)
         if p["status"] in ("sick", "wilted"):
             return None                       # it went from one problem to the other: that one is news
-        return f"{name} is {'healthy' if p['status'] == 'blooming' else 'running' if p['status'] in ('green', 'starting') else 'stopped on purpose'} again"
+        text = ("{name} is healthy again" if p["status"] == "blooming" else
+                "{name} is running again" if p["status"] in ("green", "starting") else "{name} is stopped on purpose again")
+        return t(lang, text, name=name)
     if kind in ("sites", "certs"):
         url = key.split(":", 1)[1]
         s = next((s for s in (g.get("sites") or {}).get("list") or [] if s["url"] == url), None)
         name = health.site_name(url)
         if kind == "sites":
-            return f"{name} answers again" if s else f"{name} is no longer checked"
+            return t(lang, "{name} answers again" if s else "{name} is no longer checked", name=name)
         days = s.get("cert_days") if s else None
-        return f"the certificate of {name} is fine again" + (f" ({days} days left)" if days is not None else "")
+        if days is None:
+            return t(lang, "the certificate of {name} is fine again", name=name)
+        return t(lang, "the certificate of {name} is fine again ({days} days left)", name=name, days=days)
     if kind == "disk":
-        return f"the disk is down to {health._pct(h.get('disk'))}"
+        return t(lang, "the disk is down to {pct}", pct=pct(h.get("disk")))
     if kind == "memory":
-        return f"memory is down to {health._pct(h.get('ram'))}"
+        return t(lang, "memory is down to {pct}", pct=pct(h.get("ram")))
     if kind == "storm":
-        return f"the storm is over (CPU {health._pct(h.get('cpu'))})"
+        return t(lang, "the storm is over (CPU {pct})", pct=pct(h.get("cpu")))
     if kind == "security":
-        return "no security updates are waiting any more"
+        return t(lang, "no security updates are waiting any more")
     if kind == "reboot":
-        return "the reboot sign is gone"
-    return "fine again"
+        return t(lang, "the reboot sign is gone")
+    return t(lang, "fine again")
 
 
 class Watcher:
     def __init__(self, greenhouse, channels: list, state_path: str | Path | None = None, base_url: str = "",
-                 muted: set[str] | None = None, recovery: bool = True, every: int = 60):
+                 muted: set[str] | None = None, recovery: bool = True, every: int = 60, lang: str | None = None):
         self.house, self.channels = greenhouse, channels
         self.path = Path(state_path) if state_path else None
         self.base_url = base_url.rstrip("/")
-        self.muted, self.recovery, self.every = muted or set(), recovery, every
+        self.muted, self.recovery, self.every, self.lang = muted or set(), recovery, every, lang
         self.state: dict[str, dict] = self._load()
         self._stop = threading.Event()
 
@@ -126,9 +132,9 @@ class Watcher:
             g = self.house.garden(e.id) or {}
             views[e.id] = g
             disk_bad = DISK_CLEAR if self.state.get(f"{e.id}|disk", {}).get("notified") else health.DISK_BAD
-            found = health.problems(g, e.reachable, e.error, disk_bad=disk_bad)
+            found = health.problems(g, e.reachable, e.error, disk_bad=disk_bad, lang=self.lang)
             if e.reachable and not g.get("available"):
-                found = [health.Problem("nodata", "nodata", "warn", "its data source does not answer", "🌑")]
+                found = [health.Problem("nodata", "nodata", "warn", t(self.lang, "its data source does not answer"), "🌑")]
             if not e.reachable or not g.get("available"):
                 frozen.add(e.id)
             for p in found:
@@ -157,7 +163,7 @@ class Watcher:
             st["gone"] = st.get("gone", 0) + 1
             if st["gone"] >= CLEAR_AFTER:
                 del self.state[k]
-                text = recovered(st["kind"], st["key"], views.get(st["gid"], {}), st.get("since"), now)
+                text = recovered(st["kind"], st["key"], views.get(st["gid"], {}), st.get("since"), now, self.lang)
                 if self.recovery and text:
                     fixed.append({**st, "text": text})
         if new or fixed:
@@ -179,16 +185,16 @@ class Watcher:
             who = f"{s['garden']} · " if multi and not one_garden else ""
             out.append(f"{icon} {who}{s['text']}")
         if len(lines) > MAX_LINES:
-            out.append(f"… and {len(lines) - MAX_LINES} more")
+            out.append(t(self.lang, "… and {n} more", n=len(lines) - MAX_LINES))
         severity = max((s["severity"] for s in new), key=lambda x: RANK.get(x, 0), default="ok")
         if len(lines) == 1:
             s, icon = lines[0]
             title = f"{icon} {s['garden']}"
             text = s["text"]                     # not capitalised: it often starts with a container name
         else:
-            where = gardens[0] if one_garden else f"{len(gardens)} gardens"
-            title = f"Terrarium · {where}: " + (f"{len(new)} new" if new else "") + (" · " if new and fixed else "") + \
-                (f"{len(fixed)} fine again" if fixed else "")
+            where = gardens[0] if one_garden else t(self.lang, "{n} gardens", n=len(gardens))
+            title = t(self.lang, "Terrarium · {where}: ", where=where) + (t(self.lang, "{n} new", n=len(new)) if new else "") + \
+                (" · " if new and fixed else "") + (t(self.lang, "{n} fine again", n=len(fixed)) if fixed else "")
             text = "\n".join(out)
         url = None
         if self.base_url:
@@ -223,4 +229,5 @@ def from_env(env, greenhouse, data: str | None) -> Watcher | None:
         raise ValueError(f"TERRARIUM_ALERTS_OFF: unknown kind(s) {', '.join(sorted(unknown))}; use {', '.join(KINDS)}")
     return Watcher(greenhouse, channels, os.path.join(data, "alerts.json") if data else None,
                    env.get("TERRARIUM_URL", ""), muted,
-                   env.get("TERRARIUM_ALERTS_RECOVERY", "on").lower() not in ("0", "off", "false", "no"))
+                   env.get("TERRARIUM_ALERTS_RECOVERY", "on").lower() not in ("0", "off", "false", "no"),
+                   lang=i18n.pick(env))

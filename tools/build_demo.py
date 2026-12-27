@@ -27,9 +27,9 @@ GARDENS = [("web-1", "calm"), ("shop", "trouble"), ("pve", "proxmox"), ("build",
 LOCATION = {"lat": 41.9, "lon": 12.5}
 TZ = ZoneInfo("Europe/Rome")
 REPO = "https://github.com/sickdon/Terrarium"
-BANNER = ('<p class="tr-demo">A demo with made-up servers: the numbers do not change, the sky and the seasons are '
-          f'real. <a href="{REPO}#quick-start">Install Terrarium</a> to see yours. Try <code>#kiosk</code> at the end '
-          'of the address, and the time slider under a garden.</p>')
+BANNER = ('<p class="tr-demo"><span data-tr>A demo with made-up servers: the numbers do not change, the sky and the '
+          f'seasons are real.</span> <a href="{REPO}#quick-start" data-tr>Install Terrarium</a> <span data-tr>to see '
+          'yours.</span> <span data-tr>Try #kiosk at the end of the address, and the time slider under a garden.</span></p>')
 
 
 def past(scenario: str, snap: dict, hours_ago: float) -> dict:
@@ -64,7 +64,7 @@ def build(out: Path, now: float | None = None) -> None:
     if out.exists():
         shutil.rmtree(out)
     (out / "api").mkdir(parents=True)
-    for f in ("terrarium.js", "greenhouse.js", "terrarium.css", "favicon.svg", "icon-192.png", "icon-512.png",
+    for f in ("terrarium.js", "greenhouse.js", "i18n.js", "terrarium.css", "favicon.svg", "icon-192.png", "icon-512.png",
               "apple-touch-icon.png"):
         shutil.copy(WEB / f, out / f)
     manifest = json.loads((WEB / "manifest.webmanifest").read_text())

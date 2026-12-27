@@ -39,6 +39,7 @@ at once) draw every element without a real server.
 | `terrarium/export.py` | `/api/summary` and `/metrics` |
 | `terrarium/sources/` | Where the numbers come from: `local`, `docker`, `proxmox`, `prometheus`, `probes`, `demo` |
 | `terrarium/web/` | The front end: `terrarium.js` draws a garden, `greenhouse.js` the greenhouse, `terrarium.css` styles both |
+| `terrarium/i18n.py`, `terrarium/web/i18n.js` | The words in other languages (server, pages) |
 | `tools/build_demo.py` | The static online demo (GitHub Pages) |
 | `deploy/` | Unraid and CasaOS templates, the systemd service and its install script |
 

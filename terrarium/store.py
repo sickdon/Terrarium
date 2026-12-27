@@ -134,7 +134,7 @@ class Store:
             "end": end,
         }
 
-    def write_missing(self, now: float, tz: tzinfo) -> int:
+    def write_missing(self, now: float, tz: tzinfo, lang: str | None = None) -> int:
         """Write the pages of the closed days that have none yet. Returns how many were written."""
         today = datetime.fromtimestamp(now, tz).date()
         with self.conn() as c:
@@ -147,7 +147,7 @@ class Store:
             m = self.measure(day, tz)
             if m is None:
                 continue
-            weather, text = diary.write(day, m)
+            weather, text = diary.write(day, m, lang)
             with self._lock, self.conn() as c:
                 c.execute("INSERT OR IGNORE INTO diary (day, weather, text, measures, written_at) VALUES (?, ?, ?, ?, ?)",
                           (day.isoformat(), weather, text, json.dumps({k: v for k, v in m.items() if k != "sites"}), int(now)))
@@ -180,11 +180,11 @@ class Store:
         return {"version": 1, "from": int(start), "to": int(end), "names": names, "sites": urls, "frames": frames,
                 "weather_text": garden_mod.WEATHER_TEXT}
 
-    def pages(self, limit: int = 60) -> list[dict]:
+    def pages(self, limit: int = 60, lang: str | None = None) -> list[dict]:
         with self.conn() as c:
             rows = c.execute("SELECT day, weather, text FROM diary ORDER BY day DESC LIMIT ?", (limit,)).fetchall()
         out = []
         for r in rows:
             d = date.fromisoformat(r["day"])
-            out.append({"day": r["day"], "title": f"{d:%A} {d.day} {d:%B %Y}", "weather": r["weather"], "text": r["text"]})
+            out.append({"day": r["day"], "title": diary.title(d, lang), "weather": r["weather"], "text": r["text"]})
         return out

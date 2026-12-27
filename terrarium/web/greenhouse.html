@@ -14,15 +14,16 @@
 <meta name="apple-mobile-web-app-title" content="Greenhouse">
 <meta name="theme-color" content="#0d1020">
 <link rel="stylesheet" href="/terrarium.css">
+<script src="/i18n.js" defer></script>
 <script src="/greenhouse.js" defer></script>
 </head>
 <body class="tr-page-body">
 <main class="tr-main tr-main-wide">
   <header class="tr-header">
-    <h1>Greenhouse</h1>
-    <p>Every server is a garden. The ones that need you come first; open one to see it whole.</p>
+    <h1 data-tr>Greenhouse</h1>
+    <p data-tr>Every server is a garden. The ones that need you come first; open one to see it whole.</p>
   </header>
-  <div data-terrarium-greenhouse data-url="/api/greenhouse"><p class="tr-muted">Opening the greenhouse… (it needs JavaScript)</p></div>
+  <div data-terrarium-greenhouse data-url="/api/greenhouse"><p class="tr-muted" data-tr>Opening the greenhouse… (it needs JavaScript)</p></div>
 </main>
 </body>
 </html>

@@ -26,9 +26,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
         with:
           node-version: 22
-      - run: node --check terrarium/web/terrarium.js && node --check terrarium/web/greenhouse.js
+      - run: for f in terrarium/web/*.js; do node --check "$f" || exit 1; done
       - name: Old browsers (Safari 12, iOS 12) can parse it
-        run: npx --yes acorn@8 --ecma2018 --silent terrarium/web/terrarium.js && npx --yes acorn@8 --ecma2018 --silent terrarium/web/greenhouse.js
+        run: for f in terrarium/web/*.js; do npx --yes acorn@8 --ecma2018 --silent "$f" || exit 1; done
   docker:
     runs-on: ubuntu-latest
     steps:

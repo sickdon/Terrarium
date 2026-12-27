@@ -13,6 +13,9 @@
   const KIOSK = /(?:^#|[#&])kiosk(?:[&=]|$)/.test(location.hash);
   const CYCLE = Number((/(?:^#|[#&])cycle=(\d+)/.exec(location.hash) || [])[1] || 0);
   if (KIOSK) document.documentElement.classList.add("tr-kiosk");
+  const I18N = window.TerrariumI18n;                      // i18n.js: the words in other languages
+  let tr = I18N ? I18N.make(I18N.pick()) : (x) => x;
+  if (I18N) I18N.page(tr);
   const TW = 160, TH = 90;
   const gardenUrl = (id) => (root.dataset.gardenUrl || "/g/{id}").replace("{id}", encodeURIComponent(id));
 
@@ -66,7 +69,7 @@
     let score = 0;
     if (!entry.reachable) {
       return { score: 1000, tone: "bad", label: "Not answering",
-        why: [`${entry.error || "no answer"}${entry.since ? ` · for ${fmtAgo(entry.since)}` : ""}`] };
+        why: [entry.since ? `${entry.error || "no answer"} · for ${fmtAgo(entry.since)}` : (entry.error || "no answer")] };
     }
     if (!g.available) return { score: 900, tone: "muted", label: "No data", why: ["the data source does not answer"] };
     const ps = plantsOf(g);
@@ -207,7 +210,7 @@
   // ------------------------------------------------------------------ cards
   function stat(label, value, tone) {
     const d = el("span", `tr-gh-stat tr-${tone || "plain"}`);
-    d.append(el("span", "tr-gh-stat-k", label), el("span", "tr-gh-stat-v", value));
+    d.append(el("span", "tr-gh-stat-k", tr(label)), el("span", "tr-gh-stat-v", value));
     return d;
   }
   const tone3 = (v, warn, bad) => v == null ? "plain" : (v >= bad ? "bad" : (v >= warn ? "warn" : "plain"));
@@ -219,13 +222,13 @@
     const cv = el("canvas", "tr-gh-thumb");
     cv.width = TW; cv.height = TH;
     cv.setAttribute("role", "img");
-    cv.setAttribute("aria-label", `${entry.name}: ${a.label}${a.why.length ? ", " + a.why.join(", ") : ""}`);
+    cv.setAttribute("aria-label", `${entry.name}: ${tr(a.label)}${a.why.length ? ", " + a.why.map(tr).join(", ") : ""}`);
     thumb(cv, entry);
     const body = el("div", "tr-gh-body");
     const head = el("div", "tr-gh-head");
-    head.append(el("span", "tr-gh-name", entry.name), el("span", `tr-pill tr-${a.tone}`, a.label));
+    head.append(el("span", "tr-gh-name", entry.name), el("span", `tr-pill tr-${a.tone}`, tr(a.label)));
     const kind = { proxmox: "Proxmox node", remote: "remote", local: "this server" }[entry.kind] || entry.kind;
-    body.append(head, el("p", "tr-gh-why", a.why.length ? a.why.join(" · ") : "Everything is growing."));
+    body.append(head, el("p", "tr-gh-why", a.why.length ? a.why.map(tr).join(" · ") : tr("Everything is growing.")));
     if (g.available) {
       const stats = el("div", "tr-gh-stats");
       const ps = plantsOf(g);
@@ -239,7 +242,7 @@
       if (g.updates) stats.append(stat("Updates", String(g.updates.pending), g.updates.security ? "warn" : "plain"));
       body.append(stats);
     }
-    body.append(el("p", "tr-gh-kind", kind + (entry.reachable && g.generated_at ? ` · updated ${fmtTime(g.generated_at)}` : "")));
+    body.append(el("p", "tr-gh-kind", tr(entry.reachable && g.generated_at ? `${kind} · updated ${fmtTime(g.generated_at)}` : kind)));
     link.append(cv, body);
     return link;
   }
@@ -267,8 +270,8 @@
     if (look) parts.push(`${look} worth a look`);
     if (!need && !look) parts.push("all fine");
     parts.push(`updated ${fmtTime(data.generated_at || Date.now() / 1000)}`);
-    summary.textContent = parts.join(" · ");
-    document.title = need ? `(${need}) Greenhouse · Terrarium` : "Greenhouse · Terrarium";
+    summary.textContent = parts.map(tr).join(" · ");
+    document.title = tr(need ? `(${need}) Greenhouse · Terrarium` : "Greenhouse · Terrarium");
   }
 
   async function load() {
@@ -279,17 +282,19 @@
       if (r.status === 401 || r.status === 403 || !json) {
         stopped = true;
         const body = json ? await r.json().catch(() => ({})) : {};
-        alertBox.textContent = body.error === "token"
+        alertBox.textContent = tr(body.error === "token"
           ? (TOKEN ? "The token in the address is not the right one." : "This Terrarium is protected: open it with #token=… at the end of the address.")
-          : "Session expired: reload the page.";
+          : "Session expired: reload the page.");
         alertBox.hidden = false;
         return;
       }
       if (!r.ok) throw new Error(String(r.status));
-      render(await r.json());
+      const data = await r.json();
+      if (I18N && data.lang) { tr = I18N.make(I18N.pick(data.lang)); I18N.page(tr); document.documentElement.lang = I18N.pick(data.lang); }
+      render(data);
       alertBox.hidden = true;
     } catch (e) {
-      alertBox.textContent = "Refresh failed: retrying in a minute.";
+      alertBox.textContent = tr("Refresh failed: retrying in a minute.");
       alertBox.hidden = false;
     }
   }
