@@ -553,22 +553,23 @@
   }
 
   // ================================================================== plants
-  // Every plant of a species looks the same: one colour, one height, one set of leaves. Only the
+  // Every plant of a species looks the same: one colour, one set of leaves, and all of them about as
+  // tall as the sunflower, so every flower stands out at a glance. Only the
   // status changes it (open flower, bud, half open, sick, wilted, dormant). The species comes from the
   // container's name, so a container keeps its flower across visits. Its age is in the hover card.
   const FLORA = {
-    tulip: { h: 27, stem: 2, pal: ["#ff8f8f", "#e63946", "#b3172e", "#7a0d1f"],
-      leaves: [[0, -1, 11], [0, 1, 10], [1, -1, 7], [8, 1, 7]] },
-    rose: { h: 31, stem: 2, pal: ["#ffc2d6", "#f2649a", "#c22e6b", "#86164a"], thorns: true,
-      leaves: [[2, -1, 4], [9, 1, 5], [15, -1, 5], [21, 1, 4]] },
-    daisy: { h: 22, stem: 2, pal: ["#ffffff", "#f3f1e7", "#cfcab8", "#a8a290"],
-      leaves: [[0, -1, 6], [0, 1, 6], [1, -1, 4], [1, 1, 4], [9, 1, 3]] },
+    tulip: { h: 38, stem: 2, pal: ["#ff8f8f", "#e63946", "#b3172e", "#7a0d1f"],
+      leaves: [[0, -1, 11], [0, 1, 10], [1, -1, 7], [11, 1, 8], [20, -1, 6]] },
+    rose: { h: 38, stem: 2, pal: ["#ffc2d6", "#f2649a", "#c22e6b", "#86164a"], thorns: true,
+      leaves: [[2, -1, 4], [10, 1, 5], [17, -1, 5], [24, 1, 5], [30, -1, 4]] },
+    daisy: { h: 37, stem: 2, pal: ["#ffffff", "#f3f1e7", "#cfcab8", "#a8a290"],
+      leaves: [[0, -1, 6], [0, 1, 6], [1, -1, 4], [1, 1, 4], [12, 1, 4], [22, -1, 3]] },
     sunflower: { h: 40, stem: 2, pal: ["#fff27a", "#ffd23f", "#e0a116", "#a86e08"],
       leaves: [[6, -1, 8], [13, 1, 8], [21, -1, 7], [28, 1, 6]] },
-    lavender: { h: 26, stem: 1, pal: ["#d7b8ff", "#a77be8", "#7b4fc4", "#55308f"],
-      leaves: [[0, -1, 4], [0, 1, 4], [1, -1, 3], [1, 1, 3], [4, -1, 3], [5, 1, 3]] },
-    bush: { h: 0, pal: ["#bcdcff", "#7eb3f2", "#4f86d1", "#335fa3"] },          // a hydrangea
-    cactus: { h: 22, pal: ["#ffb3e6", "#f05bc4", "#b8308f", "#7d1a60"] },
+    lavender: { h: 37, stem: 1, pal: ["#d7b8ff", "#a77be8", "#7b4fc4", "#55308f"],
+      leaves: [[0, -1, 4], [0, 1, 4], [1, -1, 3], [1, 1, 3], [4, -1, 3], [5, 1, 3], [10, -1, 3]] },
+    bush: { h: 22, pal: ["#bcdcff", "#7eb3f2", "#4f86d1", "#335fa3"] },         // a hydrangea grown as a little tree
+    cactus: { h: 34, pal: ["#ffb3e6", "#f05bc4", "#b8308f", "#7d1a60"] },
   };
   const SPECIES = ["daisy", "tulip", "sunflower", "rose", "lavender", "bush", "cactus"];   // by seed: never reorder
 
@@ -692,8 +693,13 @@
     const sway = reduced ? 0 : Math.sin(t * (1.1 + wind * 2.4) - phase) * (.6 + wind * 2.4);
     const x0 = P.x;
 
-    if (kind === "bush") {                                      // a hydrangea: the same round bush for all
-      const rx = 9, ry = 7, cx = Math.round(x0 + sway * .5), cy = BASE - 2 - ry;
+    if (kind === "bush") {                                      // a hydrangea on a short trunk: the same for all
+      const rx = 9, ry = 7, cx = Math.round(x0 + sway * .5), cy = BASE - F.h - ry + 1;
+      const bark = wilted ? ["#7a5a36", "#5a3e22"] : ["#8a6a48", "#5e4630"];
+      for (let i = 0; i <= F.h - 2; i++) {                     // the trunk leans with the head
+        const tx = Math.round(x0 + sway * .5 * (i / F.h));
+        px(g, tx, BASE - 2 - i, bark[1]); px(g, tx + 1, BASE - 2 - i, bark[0]);
+      }
       for (let dy = -ry; dy <= ry; dy++)
         for (let dx = -rx; dx <= rx; dx++) {
           if ((dx / rx) ** 2 + (dy / ry) ** 2 > 1) continue;
@@ -734,9 +740,9 @@
       const body = wilted ? ["#a99a62", "#8d7a4c", "#6b5a34"] : (sick ? ["#a6b07a", "#8a955c", "#6a7442"] : (dormant ? ["#9cc4a6", "#7aa585", "#5a8366"] : ["#6fc28a", "#3c9a5f", "#24703f"]));
       for (const [sx, sy] of pts) { px(g, sx - 2, sy, body[2]); px(g, sx - 1, sy, body[1]); px(g, sx, sy, body[0]); px(g, sx + 1, sy, body[1]); px(g, sx + 2, sy, body[2]); }
       px(g, top[0] - 1, top[1] - 1, body[1], 3, 1);
-      const a = pts[10], b = pts[14];
-      px(g, a[0] - 6, a[1], body[1], 4, 2); px(g, a[0] - 6, a[1] - 5, body[0], 2, 5); px(g, a[0] - 7, a[1] - 5, body[2], 1, 6);
-      px(g, b[0] + 3, b[1], body[1], 4, 2); px(g, b[0] + 5, b[1] - 5, body[0], 2, 5); px(g, b[0] + 7, b[1] - 5, body[2], 1, 6);
+      const a = pts[14], b = pts[20];
+      px(g, a[0] - 6, a[1], body[1], 4, 2); px(g, a[0] - 6, a[1] - 8, body[0], 2, 8); px(g, a[0] - 7, a[1] - 8, body[2], 1, 9);
+      px(g, b[0] + 3, b[1], body[1], 4, 2); px(g, b[0] + 5, b[1] - 7, body[0], 2, 7); px(g, b[0] + 7, b[1] - 7, body[2], 1, 8);
       for (let i = 2; i < h; i += 3) { px(g, pts[i][0] - 3, pts[i][1], "#e8f0d0"); px(g, pts[i][0] + 3, pts[i][1] - 1, "#e8f0d0"); }
       let headTop = top[1] - 2;
       if (st === "blooming" || sick) {

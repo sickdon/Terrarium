@@ -7,6 +7,14 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-28
+
+### Changed
+
+- **Every plant is about as tall as the sunflower**, so each one stands out at a glance: taller
+  tulips, roses, daisies, lavender and cacti, and the hydrangea grows as a little tree on a short
+  trunk. The screenshots are new.
+
 ## [1.11.0] - 2026-12-27
 
 ### Changed
@@ -235,7 +243,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/sickdon/Terrarium/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/sickdon/Terrarium/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sickdon/Terrarium/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/sickdon/Terrarium/compare/v1.8.0...v1.9.0
