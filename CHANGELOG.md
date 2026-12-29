@@ -7,6 +7,11 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+### Documentation
+
+- An animation at the top of the README (CPU from idle to storm, a failing container, the winter
+  snowstorm, the night), and screenshots whose clocks match their sky.
+
 ## [1.12.0] - 2026-12-28
 
 ### Changed
