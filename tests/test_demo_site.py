@@ -32,3 +32,4 @@ def test_the_online_demo_builds(tmp_path):
     assert json.loads(re.search(r'application/ld\+json">(.*?)</script>', house).group(1))["name"] == "Terrarium"
     assert "<loc>https://sickdon.github.io/Terrarium/g/shop/</loc>" in (out / "sitemap.xml").read_text()
     assert "Sitemap:" in (out / "robots.txt").read_text() and (out / "social.png").stat().st_size > 10000
+    assert (out / "google6b1bbe2761393d48.html").read_text() == "google-site-verification: google6b1bbe2761393d48.html"

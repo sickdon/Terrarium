@@ -29,6 +29,7 @@ LOCATION = {"lat": 41.9, "lon": 12.5}
 TZ = ZoneInfo("Europe/Rome")
 REPO = "https://github.com/sickdon/Terrarium"
 SITE = "https://sickdon.github.io/Terrarium/"
+GOOGLE_VERIFICATION = "google6b1bbe2761393d48"        # Google Search Console owns the demo site with this file
 # what people search for, in plain words: for search engines and for link previews
 TITLE = "Terrarium: self-hosted server monitoring, drawn as a pixel-art garden"
 DESCRIPTION = ("A self-hosted dashboard for Docker, Proxmox and Prometheus: every container is a plant, the CPU "
@@ -160,6 +161,7 @@ def build(out: Path, now: float | None = None) -> None:
             '  <div data-terrarium ': f"  {BANNER}\n  <div data-terrarium "}))
     (out / ".nojekyll").write_text("")
     shutil.copy(ROOT / "docs" / "social.png", out / "social.png")
+    (out / f"{GOOGLE_VERIFICATION}.html").write_text(f"google-site-verification: {GOOGLE_VERIFICATION}.html")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n")
     day = time.strftime("%Y-%m-%d", time.gmtime(now))
     urls = [SITE] + [f"{SITE}g/{name}/" for name, _ in GARDENS]
