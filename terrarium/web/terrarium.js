@@ -24,6 +24,8 @@
     try { OPT[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? "" : decodeURIComponent(kv.slice(i + 1)); } catch (e) { /* not ours */ }
   });
   const KIOSK = "kiosk" in OPT;
+  // a page that comes with its own title (the online demo, for search engines) keeps it
+  const KEEP_TITLE = !!document.querySelector('meta[name="terrarium-keep-title"]');
   // words: English here, translated by i18n.js when the page loads it (#lang=, TERRARIUM_LANG, the browser)
   const I18N = window.TerrariumI18n;
   let LANG = I18N ? I18N.pick() : "en";
@@ -1419,7 +1421,7 @@
   const BED_NAMES = { vms: "Virtual machines", lxc: "LXC containers" };
   function renderTitle() {
     const name = document.querySelector("[data-terrarium-name]");
-    if (name && G && G.name) { name.textContent = G.name; document.title = `${G.name} · Terrarium`; }
+    if (name && G && G.name) { name.textContent = G.name; if (!KEEP_TITLE) document.title = `${G.name} · Terrarium`; }
     const back = document.querySelector("[data-terrarium-back]");
     if (back && TOKEN) back.href = `/#token=${TOKEN}`;
   }

@@ -11,6 +11,8 @@
   const TOKEN = (/(?:^#|[#&])token=([^&]+)/.exec(location.hash) || [])[1] || "";
   const AUTH = TOKEN ? { Authorization: `Bearer ${decodeURIComponent(TOKEN)}` } : {};
   const KIOSK = /(?:^#|[#&])kiosk(?:[&=]|$)/.test(location.hash);
+  // a page that comes with its own title (the online demo, for search engines) keeps it
+  const KEEP_TITLE = !!document.querySelector('meta[name="terrarium-keep-title"]');
   const CYCLE = Number((/(?:^#|[#&])cycle=(\d+)/.exec(location.hash) || [])[1] || 0);
   if (KIOSK) document.documentElement.classList.add("tr-kiosk");
   const I18N = window.TerrariumI18n;                      // i18n.js: the words in other languages
@@ -271,7 +273,7 @@
     if (!need && !look) parts.push("all fine");
     parts.push(`updated ${fmtTime(data.generated_at || Date.now() / 1000)}`);
     summary.textContent = parts.map(tr).join(" · ");
-    document.title = tr(need ? `(${need}) Greenhouse · Terrarium` : "Greenhouse · Terrarium");
+    if (!KEEP_TITLE) document.title = tr(need ? `(${need}) Greenhouse · Terrarium` : "Greenhouse · Terrarium");
   }
 
   async function load() {

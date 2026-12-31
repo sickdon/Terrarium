@@ -39,6 +39,12 @@ Dashboards are great when you are looking for something. Terrarium is for the ot
 a picture you can glance at and *feel* whether things are fine. Every container is a plant, the CPU is
 the weather, the disk is a pond. Hover anything to get the real numbers.
 
+It is a free, self-hosted **server monitoring dashboard** for your **homelab**: **Docker** containers and
+their healthchecks, **Proxmox** VMs and LXC containers, or anything in **Prometheus**, with uptime and
+certificate checks for your websites, **alerts** (ntfy, Telegram, Discord, Slack, e-mail) and a
+**wall-display** mode for an old iPad or a Raspberry Pi screen. Read-only, one small container, no
+dependencies.
+
 <a href="https://sickdon.github.io/Terrarium/"><img src="docs/screenshots/garden.gif" alt="The garden through a day: a clear sky while the CPU is idle, clouds and a storm as it gets busy, a container failing and its flower wilting, a snowstorm in winter, the real moon at night"></a>
 
 <sub>Click it to try the live demo, nothing to install.</sub>

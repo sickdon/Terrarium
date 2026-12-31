@@ -26,3 +26,9 @@ def test_the_online_demo_builds(tmp_path):
     shop = (out / "g" / "shop" / "index.html").read_text()
     assert 'data-history-url="../../api/history-shop.json"' in shop and "data-terrarium-back hidden" not in shop
     assert json.loads((out / "manifest.webmanifest").read_text())["icons"][0]["src"] == "icon-192.png"
+    house = (out / "index.html").read_text()
+    assert '<meta name="description"' in house and 'og:image" content="https://sickdon.github.io/Terrarium/social.png"' in house
+    assert "terrarium-keep-title" in house and "What is Terrarium?" in house and house.count("<title>") == 1
+    assert json.loads(re.search(r'application/ld\+json">(.*?)</script>', house).group(1))["name"] == "Terrarium"
+    assert "<loc>https://sickdon.github.io/Terrarium/g/shop/</loc>" in (out / "sitemap.xml").read_text()
+    assert "Sitemap:" in (out / "robots.txt").read_text() and (out / "social.png").stat().st_size > 10000

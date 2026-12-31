@@ -11,6 +11,9 @@ environment variables are the public interface.
 
 - An animation at the top of the README (CPU from idle to storm, a failing container, the winter
   snowstorm, the night), and screenshots whose clocks match their sky.
+- The online demo can be found: a real title and description, link previews with a picture
+  (`docs/social.png`), a few words on what Terrarium is, `robots.txt` and `sitemap.xml`. A page with
+  `<meta name="terrarium-keep-title">` keeps its own title.
 
 ## [1.12.0] - 2026-12-28
 

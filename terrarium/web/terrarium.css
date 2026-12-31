@@ -165,3 +165,8 @@
 .tr-demo a { color: inherit; font-weight: 600; }
 @media (prefers-color-scheme: dark) { .tr-demo { background: #3a2e12; color: #f2d79a; } }
 .tr-kiosk .tr-demo { display: none; }
+
+/* the online demo: a few words on what Terrarium is, under the gardens */
+.tr-about { max-width: 76ch; margin: 2.2rem 0 1rem; line-height: 1.55; opacity: .9; }
+.tr-about h2 { font-size: 1.15rem; margin: 0 0 .4rem; }
+.tr-about p { margin: 0 0 .7rem; }

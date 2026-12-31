@@ -7,6 +7,7 @@ every day for GitHub Pages, so the time slider and the diary always end today.
 """
 from __future__ import annotations
 
+import html
 import json
 import shutil
 import sys
@@ -27,6 +28,47 @@ GARDENS = [("web-1", "calm"), ("shop", "trouble"), ("pve", "proxmox"), ("build",
 LOCATION = {"lat": 41.9, "lon": 12.5}
 TZ = ZoneInfo("Europe/Rome")
 REPO = "https://github.com/sickdon/Terrarium"
+SITE = "https://sickdon.github.io/Terrarium/"
+# what people search for, in plain words: for search engines and for link previews
+TITLE = "Terrarium: self-hosted server monitoring, drawn as a pixel-art garden"
+DESCRIPTION = ("A self-hosted dashboard for Docker, Proxmox and Prometheus: every container is a plant, the CPU "
+               "is the weather, the disk is a pond. Alerts, a wall-screen mode for an old iPad, and a diary the "
+               "server writes every night. Free and open source, read-only, no dependencies.")
+ABOUT = f"""  <section class="tr-about">
+    <h2>What is Terrarium?</h2>
+    <p>Terrarium is a free, open-source, self-hosted <b>server monitoring dashboard</b> that draws your
+    server as a living pixel-art garden. Each <b>Docker container</b> (or <b>Proxmox</b> VM and LXC container)
+    is a plant: a healthy container flowers, an unhealthy one turns grey, a stopped one wilts. The CPU load is
+    the weather, memory is mist, the disk is a pond, network traffic is the wind, your websites and their
+    certificates are butterflies, pending updates are weeds.</p>
+    <p>It is made to be glanced at, on a <b>wall display</b>, an old iPad or a Raspberry Pi screen, and to
+    tell you when something needs you: <b>alerts</b> by ntfy, Telegram, Discord or Slack webhooks and e-mail.
+    It reads the machine, the Docker socket, Proxmox or <b>Prometheus</b>, and it serves
+    <code>/metrics</code> and a JSON summary for <b>Home Assistant</b> and Homepage.</p>
+    <p>Several servers become a greenhouse, like this demo. Install it with Docker in one minute:
+    <a href="{REPO}#quick-start">quick start on GitHub</a>.</p>
+  </section>
+"""
+
+
+def seo(title: str, url: str, description: str = DESCRIPTION) -> str:
+    """The head tags for search engines and link previews, and the page's own title kept by the scripts."""
+    t, d, u, img = (html.escape(x, quote=True) for x in (title, description, url, SITE + "social.png"))
+    app = json.dumps({"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Terrarium",
+                      "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, Docker",
+                      "description": description, "url": REPO, "image": SITE + "social.png",
+                      "softwareVersion": __version__, "license": "https://opensource.org/licenses/MIT",
+                      "downloadUrl": REPO + "/releases/latest",
+                      "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}).replace("</", "<\\/")
+    return (f'<title>{t}</title>\n<meta name="description" content="{d}">\n<link rel="canonical" href="{u}">\n'
+            '<meta name="terrarium-keep-title" content="1">\n'
+            f'<meta property="og:type" content="website">\n<meta property="og:site_name" content="Terrarium">\n'
+            f'<meta property="og:title" content="{t}">\n<meta property="og:description" content="{d}">\n'
+            f'<meta property="og:url" content="{u}">\n<meta property="og:image" content="{img}">\n'
+            '<meta property="og:image:width" content="1280">\n<meta property="og:image:height" content="640">\n'
+            '<meta property="og:image:alt" content="A pixel-art garden: containers as flowers in planters, a pond, the sky">\n'
+            '<meta name="twitter:card" content="summary_large_image">\n'
+            f'<script type="application/ld+json">{app}</script>')
 BANNER = ('<p class="tr-demo"><span data-tr>A demo with made-up servers: the numbers do not change, the sky and the '
           f'seasons are real.</span> <a href="{REPO}#quick-start" data-tr>Install Terrarium</a> <span data-tr>to see '
           'yours.</span> <span data-tr>Try #kiosk at the end of the address, and the time slider under a garden.</span></p>')
@@ -99,8 +141,10 @@ def build(out: Path, now: float | None = None) -> None:
     house = (WEB / "greenhouse.html").read_text()
     house = page(house, "", **{
         'data-url="/api/greenhouse"': 'data-url="api/greenhouse.json" data-garden-url="g/{id}/"',
-        "<title>Greenhouse · Terrarium</title>": f"<title>Terrarium {__version__} · online demo</title>",
-        '  <div data-terrarium-greenhouse': f"  {BANNER}\n  <div data-terrarium-greenhouse"})
+        "<title>Greenhouse · Terrarium</title>": seo(f"{TITLE} (online demo)", SITE),
+        '  <div data-terrarium-greenhouse': f"  {BANNER}\n  <div data-terrarium-greenhouse",
+        "<h1 data-tr>Greenhouse</h1>": '<h1>Terrarium <span data-tr>Greenhouse</span></h1>',
+        "</main>": ABOUT + "</main>"})
     (out / "index.html").write_text(house)
     one = (WEB / "index.html").read_text()
     for name, _ in GARDENS:
@@ -109,11 +153,18 @@ def build(out: Path, now: float | None = None) -> None:
         (d / "index.html").write_text(page(one, "../../", **{
             'data-state-url="/api/garden"': f'data-state-url="../../api/garden-{name}.json" data-garden="{name}" '
                                              'data-greenhouse-url="../../api/greenhouse.json" data-garden-url="../../g/{id}/"',
+            "<title>Terrarium</title>": seo(f"{name} · {TITLE} (demo)", f"{SITE}g/{name}/"),
             'data-history-url="/api/history"': f'data-history-url="../../api/history-{name}.json"',
             'data-diary-url="/api/diary"': f'data-diary-url="../../api/diary-{name}.json"',
             'href="../../" data-terrarium-back hidden': 'href="../../" data-terrarium-back',
             '  <div data-terrarium ': f"  {BANNER}\n  <div data-terrarium "}))
     (out / ".nojekyll").write_text("")
+    shutil.copy(ROOT / "docs" / "social.png", out / "social.png")
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE}sitemap.xml\n")
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    urls = [SITE] + [f"{SITE}g/{name}/" for name, _ in GARDENS]
+    (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                                     + "".join(f"  <url><loc>{u}</loc><lastmod>{day}</lastmod></url>\n" for u in urls) + "</urlset>\n")
 
 
 if __name__ == "__main__":
