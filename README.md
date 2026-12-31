@@ -126,7 +126,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.12.0/terrarium_garden-1.12.0-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.13.0/terrarium_garden-1.13.0-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```
@@ -221,6 +221,9 @@ from the numbers it sampled:
 ## A wall screen, or an old iPad
 
 ![An iPad on a shelf, in winter: the garden fills the screen](docs/screenshots/kiosk.png)
+
+For a moment on any screen, press **⛶** on the top right of the garden (or the **F** key): full screen
+with the wall-screen look, Esc or ✕ to leave.
 
 Terrarium was made to be glanced at: an old tablet on a shelf is the perfect place for it. Open the
 garden with `#kiosk` at the end of the address:

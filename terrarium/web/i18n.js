@@ -97,6 +97,7 @@
     "The sun": "Il sole", "Real position where the server is": "Posizione vera dove si trova il server", "Elevation": "Altezza",
     "Sunrise": "Alba", "Sunset": "Tramonto", "CPU data is not available.": "I dati della CPU non sono disponibili.",
     "{a} In winter the storm is a snowstorm.": "{a} D'inverno la tempesta è una tormenta di neve.",
+    "Full screen": "Schermo intero", "Exit full screen": "Esci dallo schermo intero",
     "Sky = CPU": "Cielo = CPU", "Load (1/5/15 min)": "Carico (1/5/15 min)", "Cores": "Core", "Season": "Stagione",
     "Winter: scenery from the date, not a metric": "Inverno: paesaggio dalla data, non una metrica",
     "Spring: scenery from the date, not a metric": "Primavera: paesaggio dalla data, non una metrica",

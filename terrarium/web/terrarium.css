@@ -170,3 +170,13 @@
 .tr-about { max-width: 76ch; margin: 2.2rem 0 1rem; line-height: 1.55; opacity: .9; }
 .tr-about h2 { font-size: 1.15rem; margin: 0 0 .4rem; }
 .tr-about p { margin: 0 0 .7rem; }
+
+/* ⛶ full screen: on the garden's top right corner, and on the greenhouse page */
+.tr-fs { position: absolute; top: 8px; right: 8px; z-index: 4; width: 34px; height: 34px; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .35); border-radius: 8px; background: rgba(13, 16, 32, .72); color: #fff;
+  font: 700 21px/32px system-ui, sans-serif; cursor: pointer; opacity: .85; transition: opacity .2s; }
+.tr-fs:hover, .tr-fs:focus-visible { opacity: 1; }
+.tr-fs-page { position: fixed; top: 10px; right: 10px; z-index: 20; }
+.tr-kiosk .tr-fs { opacity: .3; }
+.tr-kiosk .tr-fs:hover, .tr-kiosk .tr-fs:focus-visible { opacity: 1; }
+.tr-fs[hidden] { display: none; }

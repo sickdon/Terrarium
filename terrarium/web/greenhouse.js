@@ -10,7 +10,8 @@
   if (!root) return;
   const TOKEN = (/(?:^#|[#&])token=([^&]+)/.exec(location.hash) || [])[1] || "";
   const AUTH = TOKEN ? { Authorization: `Bearer ${decodeURIComponent(TOKEN)}` } : {};
-  const KIOSK = /(?:^#|[#&])kiosk(?:[&=]|$)/.test(location.hash);
+  const HASH_KIOSK = /(?:^#|[#&])kiosk(?:[&=]|$)/.test(location.hash);
+  let KIOSK = HASH_KIOSK;                                   // also while in full screen (the ⛶ button)
   // a page that comes with its own title (the online demo, for search engines) keeps it
   const KEEP_TITLE = !!document.querySelector('meta[name="terrarium-keep-title"]');
   const CYCLE = Number((/(?:^#|[#&])cycle=(\d+)/.exec(location.hash) || [])[1] || 0);
@@ -18,6 +19,36 @@
   const I18N = window.TerrariumI18n;                      // i18n.js: the words in other languages
   let tr = I18N ? I18N.make(I18N.pick()) : (x) => x;
   if (I18N) I18N.page(tr);
+  const fsBtn = document.createElement("button");
+  fsBtn.type = "button"; fsBtn.className = "tr-fs tr-fs-page";
+  document.body.appendChild(fsBtn);
+  let wakeLock = null;
+  // ================================================================== full screen
+  // The ⛶ button: the browser's full screen with the wall-screen look (#kiosk), live; Esc or ✕ to leave.
+  // Without the Fullscreen API (iPhone) it gives the wall-screen look in the page.
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function setFull(on) {
+    KIOSK = on || HASH_KIOSK;
+    document.documentElement.classList.toggle("tr-kiosk", KIOSK);
+    const label = tr(on ? "Exit full screen" : "Full screen");
+    fsBtn.textContent = on ? "✕" : "⛶"; fsBtn.title = label; fsBtn.setAttribute("aria-label", label);
+    if (KIOSK && navigator.wakeLock && !wakeLock) navigator.wakeLock.request("screen").then((w) => { wakeLock = w; w.addEventListener("release", () => { wakeLock = null; }); }).catch(() => {});
+    else if (!KIOSK && wakeLock) wakeLock.release();
+  }
+  function toggleFull() {
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (KIOSK && !HASH_KIOSK) { setFull(false); return; }
+    const d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!req) { setFull(true); return; }
+    try { const p = req.call(d); if (p && p.catch) p.catch(() => setFull(true)); } catch (e) { setFull(true); }
+  }
+  fsBtn.hidden = HASH_KIOSK;
+  fsBtn.addEventListener("click", toggleFull);
+  for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => setFull(!!fsEl()));
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) toggleFull();
+  });
+  setFull(false);
   const TW = 160, TH = 90;
   const gardenUrl = (id) => (root.dataset.gardenUrl || "/g/{id}").replace("{id}", encodeURIComponent(id));
 
@@ -292,7 +323,7 @@
       }
       if (!r.ok) throw new Error(String(r.status));
       const data = await r.json();
-      if (I18N && data.lang) { tr = I18N.make(I18N.pick(data.lang)); I18N.page(tr); document.documentElement.lang = I18N.pick(data.lang); }
+      if (I18N && data.lang) { tr = I18N.make(I18N.pick(data.lang)); I18N.page(tr); document.documentElement.lang = I18N.pick(data.lang); fsBtn.title = tr(fsBtn.textContent === "✕" ? "Exit full screen" : "Full screen"); fsBtn.setAttribute("aria-label", fsBtn.title); }
       render(data);
       alertBox.hidden = true;
     } catch (e) {

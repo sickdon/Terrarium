@@ -23,7 +23,8 @@
     const i = kv.indexOf("=");
     try { OPT[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = i < 0 ? "" : decodeURIComponent(kv.slice(i + 1)); } catch (e) { /* not ours */ }
   });
-  const KIOSK = "kiosk" in OPT;
+  const HASH_KIOSK = "kiosk" in OPT;
+  let KIOSK = HASH_KIOSK;                                   // also while in full screen (the ⛶ button)
   // a page that comes with its own title (the online demo, for search engines) keeps it
   const KEEP_TITLE = !!document.querySelector('meta[name="terrarium-keep-title"]');
   // words: English here, translated by i18n.js when the page loads it (#lang=, TERRARIUM_LANG, the browser)
@@ -87,7 +88,9 @@
   liveBtn.type = "button"; liveBtn.hidden = true;
   timeBar.append(playBtn, range, timeLabel, liveBtn);
   scroller.append(cv);
-  stage.append(scroller, card, caption);
+  const fsBtn = el("button", "tr-fs");
+  fsBtn.type = "button";
+  stage.append(scroller, card, caption, fsBtn);
   kids(root, hud, stage, timeBar, alertBox);            // drops any "loading" placeholder
   const ctx = cv.getContext("2d");
   const world = document.createElement("canvas");
@@ -1502,6 +1505,7 @@
     document.documentElement.lang = l;
     if (!changed) return;
     caption.textContent = tr("Waking the garden up…");
+    fsBtn.title = tr(fsBtn.textContent === "✕" ? "Exit full screen" : "Full screen"); fsBtn.setAttribute("aria-label", fsBtn.title);
     timeLabel.textContent = tr(TL && TL.idx != null ? fmtWhen(TL.frames[TL.idx].t) : "Live");
     liveBtn.textContent = tr("● Live");
     lastCardKey = "";
@@ -1681,6 +1685,33 @@
     renderCaption();
   }
   window.addEventListener("resize", fit);
+
+  // ================================================================== full screen
+  // The ⛶ button: the browser's full screen with the wall-screen look (#kiosk), live; Esc or ✕ to leave.
+  // Without the Fullscreen API (iPhone) it gives the wall-screen look in the page.
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  function setFull(on) {
+    KIOSK = on || HASH_KIOSK;
+    document.documentElement.classList.toggle("tr-kiosk", KIOSK);
+    const label = tr(on ? "Exit full screen" : "Full screen");
+    fsBtn.textContent = on ? "✕" : "⛶"; fsBtn.title = label; fsBtn.setAttribute("aria-label", label);
+    if (KIOSK) keepAwake(); else if (wakeLock) wakeLock.release();
+    dim(); fit();
+  }
+  function toggleFull() {
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (KIOSK && !HASH_KIOSK) { setFull(false); return; }
+    const d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!req) { setFull(true); return; }
+    try { const p = req.call(d); if (p && p.catch) p.catch(() => setFull(true)); } catch (e) { setFull(true); }
+  }
+  fsBtn.hidden = HASH_KIOSK;
+  fsBtn.addEventListener("click", toggleFull);
+  for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => setFull(!!fsEl()));
+  document.addEventListener("keydown", (e) => {
+    if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) toggleFull();
+  });
+  setFull(false);
   if (window.ResizeObserver) new ResizeObserver(fit).observe(scroller);
   fit();
 

@@ -7,6 +7,14 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-31
+
+### Added
+
+- **A full-screen button**: ⛶ on the top right of the garden and of the greenhouse (or the F key)
+  opens the browser's full screen with the wall-screen look of `#kiosk`; Esc or ✕ to leave. Where the
+  browser cannot go full screen (iPhone), it gives the wall-screen look in the page.
+
 ### Documentation
 
 - An animation at the top of the README (CPU from idle to storm, a failing container, the winter
@@ -251,7 +259,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/sickdon/Terrarium/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/sickdon/Terrarium/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/sickdon/Terrarium/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sickdon/Terrarium/compare/v1.9.0...v1.10.0
