@@ -38,6 +38,7 @@
   // its own, so a big server is a longer garden, never a squashed one. It is shown at least 1.6 screen
   // points per pixel; when that is wider than the page, it scrolls sideways (swipe on a phone).
   const H = 270, MIN_W = 480, SLOT = 15, MIN_SCALE = 1.6;
+  const KIOSK_MIN_W = 380;                                  // a garden on a 4:3 screen, without panning
   const HORIZON = 152, BASE = 210, BOX_H = 13, PATH_Y = 248;
   const BEDS_X0 = 10;
   let W = MIN_W, BEDS_X1 = 0, SIGN_X = 0, POND = null;
@@ -283,11 +284,15 @@
     plants = []; bedBoxes = [];
     const beds = (G && G.beds) || [];
     const total = beds.reduce((n, b) => n + b.plants.length, 0);
-    if (!total) return;
     const gap = 10;
-    const need = BEDS_X0 + total * SLOT + gap * (beds.length - 1) + 142;      // + the sign and the pond
-    const w = Math.max(MIN_W, Math.ceil(need));
+    const need = total ? BEDS_X0 + total * SLOT + gap * (beds.length - 1) + 142 : MIN_W;   // + the sign and the pond
+    let w = Math.max(MIN_W, Math.ceil(need));
+    if (KIOSK) {                                  // the screen's shape: a wider meadow, or a narrower one on a 4:3 tablet
+      const k = kioskSize();
+      w = Math.max(Math.ceil(need), KIOSK_MIN_W, Math.floor(k.w * H / k.h));
+    }
     if (w !== W) resize(w);
+    if (!total) return;
     const span = BEDS_X1 - BEDS_X0 - gap * (beds.length - 1);
     const step = clamp(span / total, SLOT, 26);
     let x = BEDS_X0 + Math.max(0, (span - step * total) / 2);
@@ -1620,7 +1625,7 @@
     scroller.scrollLeft = Math.round(panX);
   }
   function dim() {
-    const on = KIOSK && OPT.dim !== "off" && astro(Date.now()).sun.el < -6;
+    const on = HASH_KIOSK && OPT.dim !== "off" && astro(Date.now()).sun.el < -6;    // a wall screen, not the ⛶ button
     document.documentElement.classList.toggle("tr-dim", on);
   }
   let wakeLock = null;
@@ -1674,17 +1679,25 @@
     const avail = scroller.clientWidth || root.clientWidth || W;
     const min = window.matchMedia && window.matchMedia("(pointer: fine)").matches ? 1.25 : MIN_SCALE;   // fingers need bigger
     let scale = Math.max(avail / W, min);
-    if (KIOSK) {                                             // fill the height of the screen, pan if wider
-      const availH = window.innerHeight - hud.offsetHeight - 22;
-      scale = clamp(availH / H, 1, Math.max(avail / W, 3.2));
-    }
+    if (KIOSK) scale = Math.max(.5, kioskSize().h / H);     // the whole height of the screen; pan if still wider
     cv.style.width = `${Math.round(W * scale)}px`;
     cv.style.height = `${Math.round(H * scale)}px`;
     scrollable = Math.round(W * scale) > avail + 1;
     stage.classList.toggle("tr-scrolls", scrollable);
     renderCaption();
   }
-  window.addEventListener("resize", fit);
+  // the wall screen and full screen take all the room under the indicators: as tall as the screen, and as wide,
+  // the meadow growing sideways (a garden with many plants stays wider, and pans)
+  function kioskSize() {
+    const w = scroller.clientWidth || root.clientWidth || window.innerWidth;
+    const top = stage.getBoundingClientRect().top;
+    return { w, h: Math.max(H * .5, window.innerHeight - top - 8) };
+  }
+  function relayout() {
+    if (G) { layout(); if (TL && TL.idx != null) showFrame(TL.idx); }
+    fit();
+  }
+  window.addEventListener("resize", () => (KIOSK ? relayout() : fit()));
 
   // ================================================================== full screen
   // The ⛶ button: the browser's full screen with the wall-screen look (#kiosk), live; Esc or ✕ to leave.
@@ -1696,7 +1709,7 @@
     const label = tr(on ? "Exit full screen" : "Full screen");
     fsBtn.textContent = on ? "✕" : "⛶"; fsBtn.title = label; fsBtn.setAttribute("aria-label", label);
     if (KIOSK) keepAwake(); else if (wakeLock) wakeLock.release();
-    dim(); fit();
+    dim(); relayout();
   }
   function toggleFull() {
     if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }

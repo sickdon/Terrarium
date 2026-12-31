@@ -7,6 +7,15 @@ environment variables are the public interface.
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-31
+
+### Fixed
+
+- **Full screen takes the whole screen.** Under the indicators the garden is as tall as the screen and
+  as wide: the meadow grows sideways on a wide screen and gets narrower on a 4:3 tablet, so there are
+  no empty bands (a garden with many plants is still wider, and pans). The same for `#kiosk`.
+- The ⛶ button no longer dims the garden at night: only a wall screen (`#kiosk`) does.
+
 ## [1.13.0] - 2026-12-31
 
 ### Added
@@ -259,7 +268,8 @@ The first public release.
 - Docker image for linux/amd64 and linux/arm64, a Compose example with a read-only socket proxy,
   and a Python package with no dependencies.
 
-[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/sickdon/Terrarium/compare/v1.13.1...HEAD
+[1.13.1]: https://github.com/sickdon/Terrarium/compare/v1.13.0...v1.13.1
 [1.13.0]: https://github.com/sickdon/Terrarium/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/sickdon/Terrarium/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/sickdon/Terrarium/compare/v1.10.0...v1.11.0
