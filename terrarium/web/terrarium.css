@@ -180,3 +180,8 @@
 .tr-kiosk .tr-fs { opacity: .3; }
 .tr-kiosk .tr-fs:hover, .tr-kiosk .tr-fs:focus-visible { opacity: 1; }
 .tr-fs[hidden] { display: none; }
+/* the garden alone on the whole screen (the ⛶ button), inside any page */
+.tr-full { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2147483000; box-sizing: border-box;
+  width: auto; max-width: none; height: auto; margin: 0; padding: 8px 10px; overflow: hidden; background: #0d1020; }
+.tr-full .tr-stage { margin: 0; border: 0; }
+.tr-full .tr-time, .tr-full .tr-alert { display: none; }

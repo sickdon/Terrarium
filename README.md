@@ -126,7 +126,7 @@ docker compose up -d
 Every [release](https://github.com/sickdon/Terrarium/releases/latest) has a wheel with no dependencies:
 
 ```bash
-pipx install https://github.com/sickdon/Terrarium/releases/download/v1.13.1/terrarium_garden-1.13.1-py3-none-any.whl
+pipx install https://github.com/sickdon/Terrarium/releases/download/v1.13.2/terrarium_garden-1.13.2-py3-none-any.whl
 terrarium                                   # reads /proc, the disk of /, apt-check and the reboot flag
 DOCKER_URL=unix:///var/run/docker.sock terrarium   # + containers (needs access to the socket)
 ```

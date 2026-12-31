@@ -1700,12 +1700,14 @@
   window.addEventListener("resize", () => (KIOSK ? relayout() : fit()));
 
   // ================================================================== full screen
-  // The ⛶ button: the browser's full screen with the wall-screen look (#kiosk), live; Esc or ✕ to leave.
-  // Without the Fullscreen API (iPhone) it gives the wall-screen look in the page.
+  // The ⛶ button: the garden alone (indicators and picture) in the browser's full screen, with the
+  // wall-screen look of #kiosk; Esc or ✕ to leave. Only the garden, so it works inside any page (a panel
+  // with its own menu). Without the Fullscreen API (iPhone) the garden covers the page instead.
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
   function setFull(on) {
     KIOSK = on || HASH_KIOSK;
     document.documentElement.classList.toggle("tr-kiosk", KIOSK);
+    root.classList.toggle("tr-full", on);
     const label = tr(on ? "Exit full screen" : "Full screen");
     fsBtn.textContent = on ? "✕" : "⛶"; fsBtn.title = label; fsBtn.setAttribute("aria-label", label);
     if (KIOSK) keepAwake(); else if (wakeLock) wakeLock.release();
@@ -1714,9 +1716,9 @@
   function toggleFull() {
     if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
     if (KIOSK && !HASH_KIOSK) { setFull(false); return; }
-    const d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
     if (!req) { setFull(true); return; }
-    try { const p = req.call(d); if (p && p.catch) p.catch(() => setFull(true)); } catch (e) { setFull(true); }
+    try { const p = req.call(root); if (p && p.catch) p.catch(() => setFull(true)); } catch (e) { setFull(true); }
   }
   fsBtn.hidden = HASH_KIOSK;
   fsBtn.addEventListener("click", toggleFull);
